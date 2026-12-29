@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <OS_Absorption.label>поглощение</OS_Absorption.label>
+  <OS_Absorption.description>Носитель проглатывает живую добычу и запасает питательные вещества в виде биомассы. Излишки сверх выбранного запаса пополняют сытость. При угрозе голода организм расходует и сам запас. Шесть единиц питания соответствуют 100% биомассы.</OS_Absorption.description>
+</LanguageData>

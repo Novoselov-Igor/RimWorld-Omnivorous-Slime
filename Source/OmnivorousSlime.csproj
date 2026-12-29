@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Version>0.1.0</Version>
+    <NuGetAudit>false</NuGetAudit>
+    <DebugType>none</DebugType>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Krafs.Rimworld.Ref" Version="1.7.5028" PrivateAssets="all" Condition="'$(RimWorldDir)'==''"/>
+    <PackageReference Include="Lib.Harmony" Version="3.0.0-rc.4" PrivateAssets="all"/>
+  </ItemGroup>
+  <ItemGroup Condition="'$(RimWorldDir)'!=''">
+    <Reference Include="$(RimWorldDir)/Assembly-CSharp.dll" Private="false"/>
+    <Reference Include="$(RimWorldDir)/UnityStubs.dll" Private="false"/>
+    <Reference Include="$(RimWorldDir)/Waylith.UnityCompat.dll" Private="false"/>
+    <Reference Include="$(RimWorldDir)/Waylith.dll" Private="false"/>
+  </ItemGroup>
+  <Target Name="InstallModAssembly" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(MSBuildProjectDirectory)/../1.7/Assemblies"/>
+  </Target>
+</Project>

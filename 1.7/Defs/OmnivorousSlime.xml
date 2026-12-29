@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <GeneDef>
+    <defName>OS_Absorption</defName>
+    <label>slime absorption</label>
+    <description>Engulf living prey and store nutrition as biomass. The slime reserve supplies food above its target or when hunger threatens. Six nutrition units correspond to 100% biomass.</description>
+    <displayCategory>BS_Slime</displayCategory>
+    <iconPath>Icons/BS_Engulf</iconPath>
+    <prerequisite>BS_SlimeResource</prerequisite>
+    <biostatCpx>12</biostatCpx>
+    <biostatArc>5</biostatArc>
+    <biostatMet>0</biostatMet>
+    <selectionWeight>0</selectionWeight>
+    <abilities>
+      <li>BS_SlimeEngulf_New</li>
+      <li>BS_SlimeRegurgitate</li>
+    </abilities>
+  </GeneDef>
+  <XenotypeDef>
+    <defName>OS_OmnivorousSlime</defName>
+    <label>omnivorous slime</label>
+    <description>A mass of living gel held together by an archite core. It stores nutrients in its own body and can engulf prey almost as large as itself. Its appetite makes it a poor choice for tending crops or raising animals.</description>
+    <descriptionShort>A growing slime with an archite core and an appetite for live prey.</descriptionShort>
+    <iconPath>Icons/BS_Slime</iconPath>
+    <inheritable>true</inheritable>
+    <factionlessGenerationWeight>0</factionlessGenerationWeight>
+    <genes>
+      <li>BS_SlimeBodySwitcher</li>
+      <li>BS_SlimeBlobBody</li>
+      <li>BS_SlimeResource</li>
+      <li>BS_SlimeGrowth</li>
+      <li>OS_Absorption</li>
+      <li>BS_SlimeJump</li>
+      <li>BS_SlimeAttack</li>
+      <li>BS_SlimeProliferation</li>
+      <li>BS_AcidResistanceTotal</li>
+      <li>VU_Lesser_Unliving_Resilience</li>
+      <li>BS_Fast_TotalHealing</li>
+      <li>TotalHealing</li>
+      <li>WoundHealing_Fast</li>
+      <li>DiseaseFree</li>
+      <li>PerfectImmunity</li>
+      <li>Superclotting</li>
+      <li>RobustDigestion</li>
+      <li>ArchiteMetabolism</li>
+      <li>MoveSpeed_Slow</li>
+      <li>NakedSpeed</li>
+      <li>MinTemp_SmallDecrease</li>
+      <li>MaxTemp_SmallIncrease</li>
+      <li>FireWeakness</li>
+      <li>Pain_Reduced</li>
+      <li>Libido_Low</li>
+      <li>Hair_LightGreen</li>
+      <li>Hair_Grayless</li>
+      <li>Beauty_Ugly</li>
+      <li>AptitudePoor_Plants</li>
+      <li>AptitudePoor_Animals</li>
+    </genes>
+  </XenotypeDef>
+</Defs>
