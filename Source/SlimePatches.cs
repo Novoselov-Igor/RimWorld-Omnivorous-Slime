@@ -12,24 +12,27 @@ namespace OmnivorousSlime;
 [StaticConstructorOnStartup]
 internal static class SlimePatches
 {
+    private static readonly GeneDef Growth = DefDatabase<GeneDef>.GetNamedSilentFail("OS_BiomassGrowth");
     private static readonly GeneDef Absorption = DefDatabase<GeneDef>.GetNamedSilentFail("OS_Absorption");
     private static readonly GeneDef Slime = DefDatabase<GeneDef>.GetNamedSilentFail("BS_SlimeResource");
     private static readonly FieldInfo Target = AccessTools.Field(typeof(Gene_Resource), "targetValue");
     private static readonly MethodInfo SlimeHediff;
     private static readonly MethodInfo Refresh;
+    private static readonly MethodInfo HealsInner;
     private static bool enabled;
 
     static SlimePatches()
     {
-        if (Absorption == null || Slime == null) return;
+        if (Growth == null || Slime == null) return;
         try
         {
             var power = Slime.geneClass;
             var engulf = AccessTools.TypeByName("BigAndSmall.EngulfHediff");
             var props = AccessTools.TypeByName("BigAndSmall.CompProperties_AbilityEngluf_Abstract");
+            HealsInner = AccessTools.PropertyGetter(engulf, "HealsInner");
             SlimeHediff = AccessTools.PropertyGetter(power, "SlimeHediff");
             Refresh = AccessTools.Method(power, "RefreshCache");
-            if (Target == null || SlimeHediff == null || Refresh == null || engulf == null || props == null)
+            if (HealsInner == null || Target == null || SlimeHediff == null || Refresh == null || engulf == null || props == null)
                 throw new MissingMemberException("Unexpected Big and Small API");
 
             var h = new Harmony("NovoselovIgor.OmnivorousSlime");
@@ -40,7 +43,15 @@ internal static class SlimePatches
             h.Patch(AccessTools.Method(props, "GetSizeThreshold"), postfix: Hook(nameof(PreyLimit)));
             h.Patch(AccessTools.Method(typeof(Thing), nameof(Thing.Ingested)), postfix: Hook(nameof(Meal)));
             enabled = true;
-            if (ModsConfig.IsActive("Biodivino.Core")) Swarm.Install(h);
+
+            // Work on resolved defs, including those from other mods. No edits to
+            // Workshop files or to the gene trackers of existing saved pawns.
+            var oldGrowth = DefDatabase<GeneDef>.GetNamedSilentFail("BS_SlimeGrowth");
+            if (oldGrowth != null)
+                foreach (var xenotype in DefDatabase<XenotypeDef>.AllDefsListForReading)
+                    GrowthReplacement.Apply(xenotype.genes, oldGrowth, Growth);
+
+            if (ModsConfig.IsActive("biodivino.core")) Swarm.Install(h);
         }
         catch (Exception ex)
         {
@@ -50,7 +61,7 @@ internal static class SlimePatches
 
     private static Gene_Resource Reserve(Pawn pawn)
     {
-        if (!enabled || pawn?.genes == null || !pawn.genes.HasActiveGene(Absorption)) return null;
+        if (!enabled || pawn?.genes == null || !pawn.genes.HasActiveGene(Growth)) return null;
         return pawn.genes.GetGene(Slime) is Gene_Resource { Active: true } g ? g : null;
     }
 
@@ -111,12 +122,13 @@ internal static class SlimePatches
     private static void PreyLimit(Pawn __0, ref float __result)
     {
         // Big and Small compares the 1.4th powers of both body sizes.
-        if (Reserve(__0) != null) __result = MathF.Pow(0.95f, 1.4f);
+        if (enabled && Absorption != null && __0?.genes?.HasActiveGene(Absorption) == true)
+            __result = MathF.Pow(0.95f, 1.4f);
     }
 
     private static void NoPassiveMeal(Hediff __instance, ref float? __result)
     {
-        if (Reserve(__instance.pawn) != null) __result = 0f;
+        if (Reserve(__instance.pawn) != null && !((bool)HealsInner.Invoke(__instance, null))) __result = 0f;
     }
 
     // Route just the food credit through our reserve. Keep the original social,

@@ -9,14 +9,7 @@ namespace OmnivorousSlime;
 // Optional. No assembly reference to Divine Bio and no mutation lookup without it.
 internal static class Swarm
 {
-    private sealed class Claim
-    {
-        public int Killer;
-        public float Remaining = 1;
-        public bool Claimed;
-    }
-
-    private static readonly ConditionalWeakTable<Corpse, Claim> Claims = new();
+    private static readonly ConditionalWeakTable<Corpse, BodyClaim> Claims = new();
     private static MethodInfo lookup, effect, remainder;
     private static bool installed;
 
@@ -78,7 +71,7 @@ internal static class Swarm
         {
             float before = (float)remainder.Invoke(__instance, new object[] { __0 });
             var claim = Claims.GetOrCreateValue(__0);
-            claim.Remaining *= before > 0 ? Math.Clamp(1 - __1 / before, 0, 1) : 0;
+            claim.Spend(before, __1);
         }
         catch (Exception ex)
         {
@@ -92,7 +85,7 @@ internal static class Swarm
         if (!Claims.TryGetValue(__instance, out var state))
         {
             if (Scribe.mode == LoadSaveMode.Saving) return;
-            state = new Claim();
+            state = new BodyClaim();
         }
         Scribe_Values.Look(ref state.Killer, "os_freshMeatKiller");
         Scribe_Values.Look(ref state.Remaining, "os_remaining", 1f);
@@ -105,8 +98,6 @@ internal static class Swarm
     {
         if (prey.Corpse is not { } body) return 0;
         var claim = Claims.GetOrCreateValue(body);
-        if (claim.Claimed) return 0;
-        claim.Claimed = true;
-        return Metabolism.BodyYield(prey.BodySize, claim.Remaining, Fresh(eater), eater.thingIDNumber, claim.Killer);
+        return claim.Consume(prey.BodySize, Fresh(eater), eater.thingIDNumber);
     }
 }
