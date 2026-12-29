@@ -1,0 +1,10 @@
+.DS_Store
+.vs/
+.idea/
+**/bin/
+**/obj/
+*.user
+*.dll
+*.pdb
+*.zip
+dist/
