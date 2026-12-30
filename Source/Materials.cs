@@ -71,9 +71,10 @@ internal record struct Material(string Name, string Kind, float Weight, float Nu
         var actual = t is MinifiedThing mini ? mini.InnerThing : t;
         if (actual is Building b)
         {
-            var parts = Corrosion.Parts(b, p);
-            if (parts.Count > 0) return new(b.def.defName, "Mixed", parts.Sum(x => x.Weight),
-                parts.Sum(x => x.Nutrition), parts.Sum(x => x.Hours), 1, 1, 0);
+            var parts = Corrosion.Parts(b, p, true);
+            float remaining = 1 - Corrosion.Of(b).fraction;
+            if (parts.Count > 0) return new(b.def.defName, "Mixed", parts.Sum(x => x.Weight) * remaining,
+                parts.Sum(x => x.Nutrition), parts.Sum(x => x.Hours) * remaining, 1, 1, 0);
             return new(b.def.defName, "Unknown", Math.Max(.01f, kg), 0, .1f, 1, 1, 0);
         }
         if (t.def.defName == "ChunkSlagSteel" && t.def.smeltProducts?.FirstOrDefault() is { } melt)
@@ -89,6 +90,9 @@ internal sealed class Batch : IExposable
     internal int Index = -1;
     internal float Progress;
     internal Material M;
+    internal float Initial = -1, Released;
+    internal float Condition => Initial >= 0 ? Initial : Wear.Available(Item, M);
+    internal float RemainingYield => M.Nutrition * Math.Max(0, Count * Condition - Released);
     internal int Count => Item?.stackCount ?? 1;
     internal float Weight => Count * M.Weight;
     internal bool Danger => M.Name == "BOR_Neutronium" || Item?.TryGetComp<CompExplosive>() != null;
@@ -96,6 +100,8 @@ internal sealed class Batch : IExposable
     {
         Scribe_Values.Look(ref Index, "index", -1);
         Scribe_Values.Look(ref Progress, "progress");
+        Scribe_Values.Look(ref Initial, "initialCondition", -1f);
+        Scribe_Values.Look(ref Released, "released");
         var (name, kind, w, n, h, k, b, v, s) = M;
         Scribe_Values.Look(ref name, "material");
         Scribe_Values.Look(ref kind, "category");

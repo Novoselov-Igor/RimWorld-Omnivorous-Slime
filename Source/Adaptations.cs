@@ -89,7 +89,7 @@ public sealed partial class Processor
         var list = Samples(t).Distinct().Select(Local).ToList();
         return list.Count == 0 ? T("Нет известной адаптации", "No known adaptation") : string.Join(", ", list);
     }
-    private void Learn(Thing t)
+    private void Learn(Thing t, float condition)
     {
         if (!Study) return;
         foreach (string key in Samples(t).Distinct())
@@ -99,7 +99,7 @@ public sealed partial class Processor
         }
         if (Device(t) is not { } device) return;
         float value = t.def.defName switch { "SubcoreBasic" => 25, "SubcoreRegular" => 50, _ => 75 };
-        if (t.def.useHitPoints) value *= Math.Clamp(t.HitPoints / (float)Math.Max(t.MaxHitPoints, 1), 0, 1);
+        value *= condition;
         if (part == device) charge = Math.Min(75, charge + value);
         else { part = device; charge = value; }
     }

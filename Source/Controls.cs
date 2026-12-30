@@ -70,18 +70,19 @@ internal static class Controls
             action = () => Target(p)
         });
     }
-    internal static void Target(Pawn p)
+    internal static TargetingParameters Targets(Pawn p) => new()
     {
-        Find.Targeter.BeginTargeting(new TargetingParameters
-        {
-            canTargetItems = true,
-            canTargetCorpses = true,
-            canTargetBuildings = p.genes.HasActiveGene(OS_Corrosion),
-            canTargetPawns = true,
-            canTargetSelf = false,
-            canTargetLocations = false
-        }, x => Order(p, x.Thing), p);
-    }
+        canTargetItems = true,
+        canTargetCorpses = true,
+        canTargetBuildings = p.genes.HasActiveGene(OS_Corrosion),
+        canTargetPawns = true,
+        canTargetSelf = false,
+        canTargetLocations = false,
+        mapObjectTargetsMustBeAutoAttackable = false,
+        validator = info => info.Thing is { } t && t != p && (Item(t) || t is Pawn or Building)
+    };
+    internal static void Target(Pawn p) =>
+        Find.Targeter.BeginTargeting(Targets(p), x => Order(p, x.Thing), p);
     static void FoodPriority(Pawn __0, ref float __result)
     {
         if (__result <= 0 || !Active(__0)) return;
@@ -169,18 +170,23 @@ internal static class Controls
         n = Rules.Fit(cap * 1.2f - load, m.Weight, t.def.IsDrug ? 1 : t.stackCount);
         bool over = load + n * m.Weight > cap + .0001f;
         bool risk = t.TryGetComp<CompExplosive>() != null || m.Name == "BOR_Neutronium";
-        var text = $"{t.LabelNoCount} × {n}   ·   {n * m.Weight:0.###} kg   ·   +{n * m.Nutrition:0.####} BM";
+        bool unique = t.def.defName.Contains("NeuralStack") || t.def.defName.EndsWith("Bladelink") ||
+            t.def.defName is "Mechlink" or "AC_ArchotechStack";
+        if (!over && !risk && !unique && m.Name != "BOR_Tenebrite")
+        {
+            Issue();
+            return;
+        }
+        var text = $"{t.LabelNoCount} × {n}   ·   {n * m.Weight:0.###} kg   ·   +{n * m.Nutrition * Wear.Available(t, m):0.####} BM";
         if (over) text += T("\nПерегруз!", "\nOverload!");
         if (risk) text += T("\nВзрывоопасно! ", "\nExplosive! ") + t.TryGetComp<CompExplosive>()?.Props.explosiveDamageType?.label;
         if (m.Name == "BOR_Tenebrite") text += T("\nРиск тенебрального психоза.", "\nTenebral psychosis risk.");
         if (!m.Food) text += T("\nВремя на пустой желудок, ч ≈ ", "\nTime if empty, hours ≈ ") + (m.Hours * n * (1 + .25f * n * m.Weight / cap) / p.BodySize).ToString("0.##");
         if (t is GeneSetHolderBase || t.def.IsWeapon || t.def.defName.StartsWith("Subcore"))
             text += "\n" + (p.genes.HasActiveGene(OS_Assimilation) ? Processor.Preview(t) : T("Ассимиляция неактивна", "Assimilation inactive"));
-        if (t.def.defName.Contains("NeuralStack") || t.def.defName.EndsWith("Bladelink") || t.def.defName is "Mechlink" or "AC_ArchotechStack")
+        if (unique)
             text += T("\nУникальный предмет и его данные будут уничтожены!", "\nThe unique item and its data will be destroyed!");
-        if (n > 1 || over || risk || !m.Food || t.def.IsDrug || t.IsForbidden(p))
-            Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(text + T("\nПереварить безвозвратно?", "\nDigest permanently?"), Issue, true));
-        else Issue();
+        Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(text, Issue, true));
     }
 }
 

@@ -28,7 +28,14 @@ public sealed partial class Processor : Hediff, IThingHolder
         {
             Queue ??= new();
             Queue.RemoveAll(b => b.Index >= Contents.Count);
-            foreach (var b in Queue) if (b.Index >= 0) b.Item = Contents[b.Index];
+            foreach (var b in Queue)
+            {
+                if (b.Index < 0) continue;
+                b.Item = Contents[b.Index];
+                // 0.2.0 stored only the remaining material value of packed buildings.
+                if (b.Initial < 0 && b.Item is MinifiedThing { InnerThing: Building building })
+                    b.M = b.M with { Nutrition = Corrosion.Parts(building, pawn, true).Sum(x => x.Nutrition) };
+            }
         }
         State();
     }
@@ -107,11 +114,40 @@ public sealed partial class Processor : Hediff, IThingHolder
             b.Progress += used / duration;
             hours -= used;
             if (b.M.Name == "BOR_Tenebrite") Hazards.Expose(pawn, used);
-            if (b.Progress < .999999f) break;
+            if (b.Progress < .999999f)
+            {
+                DigestPartial(b);
+                break;
+            }
             Complete(b);
             if (pawn.Dead) break;
         }
         UpdateStats(ticks);
+    }
+
+    private void DigestPartial(Batch b)
+    {
+        if (Wear.Subject(b.Item, b.M) == null) return;
+        float initial = b.Condition;
+        float delta = Rules.Payout(initial, b.Released, b.Progress, true);
+        if (delta <= 0) return;
+        // A stack shares one HP value. Only the current unit may be damaged.
+        if (b.Count > 1)
+        {
+            var piece = Contents.Take(b.Item, 1);
+            if (piece == null) return;
+            if (!Contents.TryAdd(piece, false))
+            {
+                b.Item.TryAbsorbStack(piece, true);
+                return;
+            }
+            Queue.Insert(Queue.IndexOf(b) + 1, new Batch { Item = b.Item, M = b.M });
+            b.Item = piece;
+        }
+        b.Initial = initial;
+        b.Released += delta;
+        Wear.Apply(Wear.Subject(b.Item, b.M), initial - b.Released, delta);
+        Credit(b.M.Nutrition * delta);
     }
 
     internal float Duration(Batch b) => b.M.Hours * Rules.Rate((Load(pawn) - b.M.Weight * .5f) / Capacity(pawn)) /
@@ -134,6 +170,10 @@ public sealed partial class Processor : Hediff, IThingHolder
             Residue(m);
             return;
         }
+        float condition = b.Condition;
+        float payout = m.Nutrition * Rules.Payout(condition, b.Released, 1, b.Initial >= 0);
+        b.Initial = -1;
+        b.Released = 0;
         bool last = b.Item.stackCount == 1;
         var t = Contents.Take(b.Item, 1);
         if (last || t == null) Queue.Remove(b);
@@ -152,12 +192,13 @@ public sealed partial class Processor : Hediff, IThingHolder
         }
         if (t is MinifiedThing mini && mini.InnerThing is Building building)
         {
-            foreach (var part in Corrosion.Parts(building, pawn)) { Credit(part.Nutrition); Residue(part); }
+            Credit(payout);
+            foreach (var part in Corrosion.Parts(building, pawn, true)) Residue(part.Scale(condition));
         }
         else
         {
-            if (!m.Food) { Credit(m.Nutrition); Residue(m); }
-            Learn(t);
+            if (!m.Food) { Credit(payout); Residue(m.Scale(condition)); }
+            Learn(t, condition);
             Symbiont.Sample(pawn, t);
         }
         if (!t.Destroyed) t.Destroy(DestroyMode.Vanish);

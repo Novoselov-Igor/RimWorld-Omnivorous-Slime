@@ -2,6 +2,16 @@ namespace OmnivorousSlime;
 
 internal static class Rules
 {
+    // Fractions of the yield of one undamaged unit. Round only the visible HP.
+    internal static float Available(int hp, int max, float ceiling) =>
+        Math.Clamp(Math.Min(hp / (float)Math.Max(1, max), ceiling), 0, 1);
+    internal static float Payout(float initial, float released, float progress, bool durable)
+    {
+        float earned = progress >= 1 ? initial : durable ? initial * .4f * Math.Max(0, progress) : 0;
+        return Math.Max(0, earned - released);
+    }
+    internal static int WornHP(int hp, int max, float remaining) =>
+        Math.Clamp((int)MathF.Ceiling(max * remaining), 1, Math.Max(1, hp));
     internal static float Capacity(float size) => Math.Max(.01f, size) * 75;
     internal static int Fit(float space, float unit, int count) =>
         space <= 0 || !float.IsFinite(unit) || unit <= 0 ? 0 :

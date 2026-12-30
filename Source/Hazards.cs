@@ -40,6 +40,7 @@ internal static class Hazards
         {
             h.Patch(AccessTools.Method(typeof(Thing), "SplitOff"), postfix: new HarmonyMethod(typeof(Hazards), nameof(Split)));
             h.Patch(AccessTools.Method(typeof(Thing), "CanStackWith"), postfix: new HarmonyMethod(typeof(Hazards), nameof(Merge)));
+            h.Patch(AccessTools.Method(typeof(Thing), "ExposeData"), postfix: new HarmonyMethod(typeof(Wear), nameof(Wear.Save)));
             var type = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "BeyondOurReach")?.GetType("BeyondOurReach.TenebralPsychosis");
             if (type != null) h.Patch(AccessTools.Method(type, "UpdatePawn"), prefix: new HarmonyMethod(typeof(Hazards), nameof(Exposure)));
         }
@@ -47,11 +48,13 @@ internal static class Hazards
     }
     static void Split(Thing __instance, Thing __result)
     {
+        Wear.Split(__instance, __result);
         if (__instance.def.defName == "BOR_Neutronium" && __result != null && State?.deadlines.TryGetValue(__instance, out var end) == true)
             State.deadlines[__result] = end;
     }
     static void Merge(Thing __instance, Thing __0, ref bool __result)
     {
+        if (__result && Wear.Ceiling(__instance) != Wear.Ceiling(__0)) __result = false;
         if (__result && __instance.def.defName == "BOR_Neutronium" && (Armed(__instance) || Armed(__0))) __result = false;
     }
     internal static bool Armed(Thing t) => t != null && (t.TryGetComp<CompExplosive>()?.wickStarted == true ||

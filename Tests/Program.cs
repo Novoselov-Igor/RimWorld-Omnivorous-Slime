@@ -156,3 +156,37 @@ foreach (var path in paths)
     Require(png[0] == 137 && png[1] == 80 && png[25] == 6, $"Check RGBA for {path}");
 }
 Console.WriteLine("OK: five RGBA textures");
+
+// No HP means no advance, even just before the current unit disappears.
+Equal(Rules.Payout(1, 0, .99999f, false), 0);
+Equal(Rules.Payout(1, 0, 1, false), 1);
+Equal(Rules.Payout(1, 0, .5f, true), .2f);
+Equal(Rules.Payout(1, .2f, .5f, true), 0);
+Equal(Rules.Payout(1, .2f, .75f, true), .1f);
+Equal(Rules.Payout(1, .3f, 1, true), .7f);
+Equal(Rules.Available(50, 100, 1), .5f);
+Equal(Rules.WornHP(50, 100, .4f), 40);
+Equal(Rules.Available(100, 100, .4f), .4f);
+Equal(Rules.WornHP(1, 100, .006f), 1);
+for (int max = 1; max <= 250; max++)
+{
+    int hp = random.Next(1, max + 1);
+    float start = hp / (float)max, ceiling = 1, paid = 0;
+    for (int cycle = 0; cycle < 10; cycle++)
+    {
+        float initial = Rules.Available(hp, max, ceiling), released = 0;
+        for (int step = 1; step <= 7; step++)
+        {
+            float progress = step / 10f;
+            released += Rules.Payout(initial, released, progress, true);
+            Equal(Rules.Payout(initial, released, progress, true), 0);
+            hp = Rules.WornHP(hp, max, initial - released);
+        }
+        paid += released;
+        ceiling = initial - released;
+        Equal(paid + Rules.Available(hp, max, ceiling), start);
+        if (cycle % 2 == 0) hp = max;
+    }
+    Equal(paid + Rules.Payout(Rules.Available(hp, max, ceiling), 0, 1, true), start);
+}
+Console.WriteLine("OK: single-unit yield, partial digestion, resume, ejection and repair");

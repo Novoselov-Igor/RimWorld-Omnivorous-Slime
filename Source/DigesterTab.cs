@@ -59,7 +59,7 @@ public sealed class DigesterTab : ITab
             float wait = 0;
             if (next != null)
             {
-                float expected = s.Queue.Sum(b => b.M.Nutrition * b.Count);
+                float expected = s.Queue.Sum(b => b.RemainingYield);
                 string total = T("В очереди", "Queued");
                 rows.Add($"{total}  ·  +{expected:0.####} BM  ·  +{expected / 6:P2}");
             }
@@ -68,10 +68,12 @@ public sealed class DigesterTab : ITab
                 string label = b.Item?.Label ?? DefDatabase<ThingDef>.GetNamedSilentFail(b.M.Name)?.label ?? b.M.Name;
                 string prefix = (b == next ? "▶ " : "• ") + (b.Danger ? "⚠ " : "");
                 rows.Add(prefix + label + "   " + (b == next ? b.Progress.ToString("P0") : "") + Hazards.Timer(b.Item));
+                if (b.Item is { } item && (item is GeneSetHolderBase || item.def.IsWeapon || item.def.defName.StartsWith("Subcore")))
+                    rows.Add("    " + (p.genes.HasActiveGene(OS_Assimilation) ? Processor.Preview(item) : T("Ассимиляция неактивна", "Assimilation inactive")));
                 float rate = Rules.Rate((remainingLoad - .5f * b.Weight) / cap);
                 wait += s.Duration(b) * (b.Count - b.Progress) * rate / Rules.Rate((kg - .5f * b.M.Weight) / cap);
                 remainingLoad -= b.Weight;
-                rows.Add($"    {b.Weight:0.###} kg    +{b.Count * b.M.Nutrition:0.####} BM    ≈ {wait:0.##} " + T("ч до конца", "h to finish"));
+                rows.Add($"    {b.Weight:0.###} kg    +{b.RemainingYield:0.####} BM    ≈ {wait:0.##} " + T("ч до конца", "h to finish"));
             }
             if (rows.Count == 0) rows.Add(T("Переработчик пуст.", "Digester empty."));
             rows.AddRange(s.Details());
