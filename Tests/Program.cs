@@ -49,7 +49,61 @@ foreach (float stomach in new float[] { 1, 20 })
 var cap = Metabolism.Allocate(24, 24, 24, 20, 20, 0.9f);
 Equal(cap.Reserve, 24);
 Equal(cap.Excess, 0.9f);
-Equal(Metabolism.Allocate(2, 6, 24, 0, 20, 0).ToFood, 0.3f);
+// Full stomach: the slider is a preference. Only 400% is a hard limit.
+var full = Metabolism.Allocate(6, 6, 24, 20, 20, .9f);
+Equal(full.Reserve, 6.9f);
+Equal(full.ToFood, 0);
+Equal(full.Excess, 0);
+var room = Metabolism.Allocate(full.Reserve, 6, 24, 19.8f, 20, 0);
+Equal(room.ToFood, .2f);
+Equal(room.Reserve, 6.7f);
+Equal(room.Excess, 0);
+var drained = Metabolism.Allocate(room.Reserve, 6, 24, 17, 20, 0);
+Equal(drained.ToFood, .7f);
+Equal(drained.Reserve, 6);
+var overflow = Metabolism.Allocate(23.8f, 6, 30, 19.8f, 20, .9f);
+Equal(overflow.Reserve, 24);
+Equal(overflow.ToFood, .2f);
+Equal(overflow.Excess, .5f);
+Equal(Metabolism.Allocate(overflow.Reserve, 6, 24, 20, 20, 0).Excess, 0);
+Equal(Metabolism.Allocate(24, 24, 24, .1f, 1, .9f).ToFood, .9f);
+
+// Ordinary deposits have no fixed hunger floor. Only the scheduled exchange
+// can use the target reserve to keep a pawn from starving.
+Equal(Metabolism.Allocate(2, 6, 24, .12f, 20, .9f).ToFood, 0);
+Equal(Metabolism.EmergencyFloor(.12f, .00004f, 20000), 0);
+Equal(Metabolism.EmergencyFloor(0, 0, 20000), 0);
+float floor = Metabolism.EmergencyFloor(.01f, .00004f, float.PositiveInfinity);
+Equal(floor, .1f);
+Equal(Metabolism.EmergencyFloor(.01f, .00004f, 20), .024f);
+Equal(Metabolism.EmergencyFloor(.01f, .00004f, 1200), .048f);
+var saved = Metabolism.Allocate(2, 6, 24, .01f, 20, 0, floor);
+Equal(saved.ToFood, .09f);
+Equal(saved.Reserve, 1.91f);
+Equal(Metabolism.Allocate(.02f, 6, 24, 0, 1, 0, floor).ToFood, .02f);
+var estimate = new Metabolism.Forecast(6, 1, 6, 24, 1);
+estimate.Step(.2f, .9f);
+Equal(estimate.Reserve, 6.7f);
+Equal(estimate.Food, 1);
+estimate.Step(1.5f, .1f);
+Equal(estimate.Used, 1.7f);
+Equal(estimate.Food, .3f);
+Equal(estimate.Reserve, 6);
+Equal(estimate.Excess, 0);
+var largeBatch = new Metabolism.Forecast(24, 1, 6, 24, 1);
+largeBatch.Batch(.2f, .9f, 5000);
+Equal(largeBatch.Reserve, 24);
+Equal(largeBatch.Excess, .7f);
+Equal(largeBatch.Used, .2f);
+Equal(Rules.FitMeal(75, 74.9f, .3f, 1, false), 0);
+Equal(Rules.FitMeal(75, 74.9f, .3f, 1, true), 1);
+Equal(Rules.FitMeal(75, 89.9f, .3f, 1, true), 0);
+Equal(Rules.FitMeal(75, 74, .5f, 20, false), 2);
+Equal(Rules.EstimateSize(4.25f, 3, 1, 2.5f, 1), 3.75f);
+Equal(Rules.EstimateSize(1, 0, 1, 0, .4f), .4f);
+Require(Rules.FitsBody(4.25f, 4) && !Rules.FitsBody(4, 4), "Release oversized prey even without mass overload");
+Require(Rules.FitsBody(4, 3.8f) && !Rules.FitsBody(4, 3.8001f), "Inclusive 95% limit");
+Console.WriteLine("OK: overflow, hunger rate, meal forecast, auto vs manual loading and post-shrink limits");
 Equal(Metabolism.Allocate(0, 6, 24, 0, 20, 0).ToFood, 0);
 var random = new Random(17);
 for (int i = 0; i < 10000; i++)
@@ -57,7 +111,7 @@ for (int i = 0; i < 10000; i++)
     float reserve = random.NextSingle() * 24, target = random.NextSingle() * 24;
     float capacity = 0.05f + random.NextSingle() * 24, food = random.NextSingle() * capacity;
     float input = random.NextSingle() * 12;
-    var a = Metabolism.Allocate(reserve, target, 24, food, capacity, input);
+    var a = Metabolism.Allocate(reserve, target, 24, food, capacity, input, random.NextSingle() * .1f);
     Equal(a.Reserve + a.ToFood + a.Excess, reserve + input);
     Require(a.Reserve is >= 0 and <= 24 && a.ToFood >= 0 && a.ToFood <= capacity - food, "Capacity");
 }

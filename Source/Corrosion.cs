@@ -195,6 +195,7 @@ internal static class Corrosion
 public sealed class Dissolve : JobDriver
 {
     bool started;
+    internal bool Started => started;
     float work;
     List<Material> parts;
     public override void ExposeData() { base.ExposeData(); Scribe_Values.Look(ref started, "os_started"); Scribe_Values.Look(ref work, "os_work"); }

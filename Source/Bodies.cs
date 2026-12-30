@@ -15,6 +15,17 @@ internal static partial class Bodies
             else other += t.GetStatValue(StatDefOf.Mass) * t.stackCount;
         return other + (live > 0 ? Math.Max(0, live - Symbiont.Extra(p)) : 0);
     }
+    // A transformation can end with enough free mass but too little room for
+    // an individual passenger. Do not eject an unrelated stack in that case.
+    internal static bool ReleaseOversized(Pawn p)
+    {
+        if (Inside(p) is not { } holder) return false;
+        float size = p.BodySize;
+        var prey = holder.OfType<Pawn>().LastOrDefault(v => !v.Dead && !Rules.FitsBody(size, v.BodySize));
+        if (prey == null) return false;
+        holder.TryDrop(prey, p.Position, p.Map, ThingPlaceMode.Near, out _);
+        return true;
+    }
     internal static bool Release(Pawn p, bool live)
     {
         var t = List(p).LastOrDefault(t => (t is Pawn) == live);
@@ -32,7 +43,7 @@ internal static partial class Bodies
         if (!__result || __0 is not Pawn prey || !Active(__instance.pawn)) return;
         Ensure(__instance.pawn);
         var p = __instance.pawn;
-        if (p.Spawned && (prey.BodySize > p.BodySize * .95f || Load(p) > 1.2f * Capacity(p) + .0001f))
+        if (p.Spawned && (!Rules.FitsBody(p.BodySize, prey.BodySize) || Load(p) > 1.2f * Capacity(p) + .0001f))
         {
             Inside(p)?.TryDrop(prey, p.Position, p.Map, ThingPlaceMode.Near, out _);
             __result = false;

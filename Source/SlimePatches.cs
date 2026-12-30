@@ -83,7 +83,14 @@ internal static class SlimePatches
         if (Reserve(gene.pawn) != gene) return false;
         if (gene.pawn.needs?.food is { } food)
         {
-            float delta = Deposit(gene, food, 0);
+            float rate = food.FoodFallPerTick;
+            float floor = 0;
+            if (rate > 0 && food.CurLevel <= rate * Metabolism.CheckWindow)
+            {
+                float nextMeal = Get(gene.pawn)?.NextMealTicks() ?? float.PositiveInfinity;
+                floor = Metabolism.EmergencyFloor(food.CurLevel, rate, nextMeal);
+            }
+            float delta = Transfer(gene, food, 0, floor);
             if (delta > 0) food.CurLevel += delta;
         }
         var hediff = (Hediff)SlimeHediff.Invoke(gene, null);
@@ -96,19 +103,28 @@ internal static class SlimePatches
         return true;
     }
 
-    internal static float Goal(Gene_Resource g) => (float)Target.GetValue(g);
+    internal static float Limit(Gene_Resource g) => Math.Min(g.Max, Metabolism.MaxReserve / Metabolism.PerSize);
+    internal static float Goal(Gene_Resource g)
+    {
+        float goal = (float)Target.GetValue(g);
+        return Math.Clamp(float.IsFinite(goal) ? goal : 1, 0, Limit(g));
+    }
 
-    internal static float Deposit(Gene_Resource gene, Need food, float amount)
+    internal static float Deposit(Gene_Resource gene, Need food, float amount) =>
+        Transfer(gene, food, amount, 0);
+
+    private static float Transfer(Gene_Resource gene, Need food, float amount, float floor)
     {
         float units = Metabolism.PerSize;
-        float target = (float)Target.GetValue(gene);
-        if (!float.IsFinite(target)) target = 1;
+        float target = Goal(gene);
         var result = Metabolism.Allocate(gene.Value * units, target * units, gene.Max * units,
-                                         food.CurLevel, food.MaxLevel, amount);
+                                         food.CurLevel, food.MaxLevel, amount, floor);
         float before = gene.Value * units;
         gene.Value = result.Reserve / units;
+        Overflow.Record(gene.pawn, result.Excess);
         if (amount > 0 || result.ToFood > 0.00001f)
-            Transfers.Record(gene.pawn, before, amount, gene.Value * units, food.CurLevel, result.ToFood, result.Excess);
+            Transfers.Record(gene.pawn, before, amount, gene.Value * units, food.CurLevel, result.ToFood, result.Excess,
+                result.ToFood > Math.Max(0, before + amount - target * units) + .000001f);
         return result.ToFood;
     }
 

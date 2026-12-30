@@ -13,6 +13,11 @@ internal static class Rules
     internal static int WornHP(int hp, int max, float remaining) =>
         Math.Clamp((int)MathF.Ceiling(max * remaining), 1, Math.Max(1, hp));
     internal static float Capacity(float size) => Math.Max(.01f, size) * 75;
+    internal static float EstimateSize(float size, float oldOffset, float oldFactor, float nextOffset, float nextFactor) =>
+        Math.Max(.01f, (size / Math.Max(.01f, oldFactor) - oldOffset + nextOffset) * nextFactor);
+    internal static bool FitsBody(float size, float prey) => prey <= size * .95f;
+    internal static int FitMeal(float capacity, float load, float unit, int count, bool ordered) =>
+        Fit(capacity * (ordered ? 1.2f : 1) - load, unit, count);
     internal static int Fit(float space, float unit, int count) =>
         space <= 0 || !float.IsFinite(unit) || unit <= 0 ? 0 :
         (int)Math.Min(count, Math.Floor(((double)space + 0.00001) / unit));

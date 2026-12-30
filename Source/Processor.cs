@@ -99,12 +99,15 @@ public sealed partial class Processor : Hediff, IThingHolder
             stage = new HediffStage();
             return;
         }
-        float cap = Capacity(pawn);
-        if (pawn.Spawned && Load(pawn) > cap * 1.2f + .0001f)
+        bool oversized = false;
+        if (pawn.Spawned)
         {
-            if (!Spit() && !Bodies.Release(pawn, false)) Bodies.Release(pawn, true);
+            Hazards.Update(this, ticks);
+            if (pawn.Dead) return;
+            oversized = Bodies.ReleaseOversized(pawn);
+            if (!oversized) Bodies.Update(this, ticks);
+            if (pawn.Dead) return;
         }
-        if (pawn.Spawned) { Hazards.Update(this, ticks); Bodies.Update(this, ticks); }
         float hours = ticks / 2500f;
         for (int i = 0; i < 128 && hours > 0 && Next is { } b; i++)
         {
@@ -122,7 +125,39 @@ public sealed partial class Processor : Hediff, IThingHolder
             Complete(b);
             if (pawn.Dead) break;
         }
+        if (pawn.Dead) return;
+        if (pawn.Spawned && !oversized) ClearOverload();
         UpdateStats(ticks);
+    }
+
+    private void ClearOverload()
+    {
+        float excess = Load(pawn) - Capacity(pawn) * 1.2f;
+        if (excess <= .0001f || Spit() || Bodies.Release(pawn, false)) return;
+        // Already dissolved structure material has no physical Thing. Discard
+        // only the excess slurry, without minting resources or awarding biomass.
+        if (Queue.LastOrDefault(b => b.Item == null) is { } slurry)
+        {
+            if (excess >= slurry.Weight) Queue.Remove(slurry);
+            else slurry.M = slurry.M.Scale(1 - excess / slurry.Weight);
+            return;
+        }
+        Bodies.Release(pawn, true);
+    }
+
+    internal float NextMealTicks()
+    {
+        float hours = 0;
+        foreach (var b in Queue)
+        {
+            if (!b.M.Food) continue;
+            if (Hazards.Armed(b.Item)) break;
+            float duration = Duration(b);
+            hours += duration * Math.Max(0, 1 - b.Progress);
+            if (b.M.Nutrition > 0) return hours * 2500;
+            hours += duration * (b.Count - 1);
+        }
+        return float.PositiveInfinity;
     }
 
     private void DigestPartial(Batch b)

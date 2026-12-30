@@ -4,10 +4,10 @@ namespace OmnivorousSlime;
 
 internal static class Transfers
 {
-    internal sealed record Entry(float Before, float Input, float After, float Food, float Sent, float Excess);
+    internal sealed record Entry(float Before, float Input, float After, float Food, float Sent, float Excess, bool Emergency);
     internal static readonly ConditionalWeakTable<Pawn, Entry> Log = new();
-    internal static void Record(Pawn p, float before, float input, float after, float food, float sent, float excess)
-        => Log.AddOrUpdate(p, new Entry(before, input, after, food, sent, excess));
+    internal static void Record(Pawn p, float before, float input, float after, float food, float sent, float excess, bool emergency)
+        => Log.AddOrUpdate(p, new Entry(before, input, after, food, sent, excess, emergency));
 }
 
 internal static class Controls
@@ -29,6 +29,7 @@ internal static class Controls
         Hook(typeof(Pawn), "GetChildHolders", nameof(Holders));
         Hook(typeof(Thing), "Ingested", nameof(QueueMeal), true);
         Hook(typeof(JobGiver_GetFood), "GetPriority", nameof(FoodPriority));
+        Hook(typeof(JobGiver_GetFood), "TryGiveJob", nameof(CheckMealSize));
         try
         {
             h.Patch(AccessTools.Method(AccessTools.TypeByName("BigAndSmall.EngulfHediff"), "Engulf"),
@@ -87,8 +88,32 @@ internal static class Controls
     {
         if (__result <= 0 || !Active(__0)) return;
         var p = __0;
-        if (Load(p) >= Capacity(p) || Get(p)?.Queue.Any(b => b.M.Food && b.M.Nutrition > 0) == true ||
-           (SlimePatches.Reserve(p) is { } g && g.Value >= g.Max && p.needs?.food?.CurLevelPercentage >= .999f)) __result = 0;
+        var food = p.needs?.food;
+        if (food == null) return;
+        if (Load(p) >= Capacity(p) || (SlimePatches.Reserve(p) is { } g &&
+            g.Value >= SlimePatches.Limit(g) && food.CurLevelPercentage >= .999f))
+        {
+            __result = 0;
+            return;
+        }
+        // A tiny queued portion should not hide imminent hunger indefinitely.
+        if (Get(p) is { } s && s.Queue.Any(b => b.M.Food && b.M.Nutrition > 0))
+        {
+            float queued = s.Queue.Where(b => b.M.Food).Sum(b => b.RemainingYield);
+            if (food.CurLevel + queued >= food.FoodFallPerTick * (s.NextMealTicks() + Metabolism.CheckWindow)) __result = 0;
+        }
+    }
+    // Avoid repeatedly walking to a meal when the remaining free space cannot
+    // hold even one unit. Check again at ingestion because capacity may change.
+    static void CheckMealSize(Pawn __0, ref Job __result)
+    {
+        if (__result == null || __result.def != JobDefOf.Ingest || __result.playerForced ||
+            !Active(__0) || !__0.Spawned || __result.targetA.Thing is not { } item ||
+            item.def.category != ThingCategory.Item || !Material.Meal(item)) return;
+        float unit = Math.Max(.001f, item.GetStatValue(StatDefOf.Mass));
+        if (Rules.FitMeal(Capacity(__0), Load(__0), unit, 1, false) > 0) return;
+        JobMaker.ReturnToPool(__result);
+        __result = null;
     }
     static bool QueueMeal(Thing __instance, Pawn __0, float __1, ref float __result)
     {
@@ -100,9 +125,10 @@ internal static class Controls
         int limit = t.def.ingestible.maxNumToIngestAtOnce;
         int count = m.Nutrition > 0 ? Math.Max(1, (int)Math.Ceiling(__1 / m.Nutrition)) : 1;
         count = Math.Min(count, Math.Min(t.stackCount, limit > 0 ? limit : int.MaxValue));
-        int n = Rules.Fit(Capacity(p) * 1.2f - Load(p), m.Weight, count);
+        bool ordered = p.CurJob?.playerForced == true;
+        int n = Rules.FitMeal(Capacity(p), Load(p), m.Weight, count, ordered);
         if (n > 0) Ensure(p).Store(t, n, m);
-        else Reject(T("Переработчик заполнен", "Digester is full"), p);
+        else if (ordered) Reject(T("Переработчик заполнен", "Digester is full"), p);
         __result = 0;
         return false;
     }

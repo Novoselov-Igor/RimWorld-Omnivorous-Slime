@@ -48,7 +48,7 @@ internal static class Symbiont
     internal static float Extra(Pawn p) => 60 * Mod(p, "bonusTamanhoEngolir");
     internal static bool Fits(Pawn p, Pawn v, float max)
     {
-        if (p == v || v.Dead || v.BodySize > p.BodySize * .95f) return false;
+        if (p == v || v.Dead || !Rules.FitsBody(p.BodySize, v.BodySize)) return false;
         float other = 0, live = v.GetStatValue(StatDefOf.Mass);
         foreach (var x in Bodies.List(p)) if (x is Pawn) live += x.GetStatValue(StatDefOf.Mass);
         else other += x.GetStatValue(StatDefOf.Mass) * x.stackCount;
@@ -81,7 +81,7 @@ internal static class Symbiont
             int Level(object g) => (int)AccessTools.Field(g.GetType(), "nivel").GetValue(g);
             int diff = Pure(b) - Pure(a);
             if (diff < -2) return;
-            var organ = p.health.hediffSet.GetNotMissingParts().FirstOrDefault(x => x.def.defName == "Stomach") ?? p.RaceProps.body.corePart;
+            var organ = p.health.hediffSet.GetNotMissingParts().FirstOrDefault(x => x.def.defName is "BS_SlimeBigStomach" or "Stomach") ?? p.RaceProps.body.corePart;
             float hp = p.health.hediffSet.GetPartHealth(organ);
             bool release = diff > 2 && HolderAge(p) >= 180;
             float hit = release ? hp - 1 : Math.Min(hp - 1, (Level(b) - Level(a)) * .2f * delta / 60);
