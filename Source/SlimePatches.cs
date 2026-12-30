@@ -1,11 +1,5 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
-using HarmonyLib;
-using RimWorld;
-using Verse;
 
 namespace OmnivorousSlime;
 
@@ -43,6 +37,7 @@ internal static class SlimePatches
             h.Patch(AccessTools.Method(props, "GetSizeThreshold"), postfix: Hook(nameof(PreyLimit)));
             h.Patch(AccessTools.Method(typeof(Thing), nameof(Thing.Ingested)), postfix: Hook(nameof(Meal)));
             enabled = true;
+            Controls.Install(h);
 
             // Work on resolved defs, including those from other mods. No edits to
             // Workshop files or to the gene trackers of existing saved pawns.
@@ -59,7 +54,7 @@ internal static class SlimePatches
         }
     }
 
-    private static Gene_Resource Reserve(Pawn pawn)
+    internal static Gene_Resource Reserve(Pawn pawn)
     {
         if (!enabled || pawn?.genes == null || !pawn.genes.HasActiveGene(Growth)) return null;
         return pawn.genes.GetGene(Slime) is Gene_Resource { Active: true } g ? g : null;
@@ -101,14 +96,19 @@ internal static class SlimePatches
         return true;
     }
 
-    private static float Deposit(Gene_Resource gene, Need food, float amount)
+    internal static float Goal(Gene_Resource g) => (float)Target.GetValue(g);
+
+    internal static float Deposit(Gene_Resource gene, Need food, float amount)
     {
         float units = Metabolism.PerSize;
         float target = (float)Target.GetValue(gene);
         if (!float.IsFinite(target)) target = 1;
         var result = Metabolism.Allocate(gene.Value * units, target * units, gene.Max * units,
                                          food.CurLevel, food.MaxLevel, amount);
+        float before = gene.Value * units;
         gene.Value = result.Reserve / units;
+        if (amount > 0 || result.ToFood > 0.00001f)
+            Transfers.Record(gene.pawn, before, amount, gene.Value * units, food.CurLevel, result.ToFood, result.Excess);
         return result.ToFood;
     }
 

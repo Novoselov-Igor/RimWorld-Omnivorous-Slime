@@ -5,7 +5,7 @@
     <label>biomass growth</label>
     <description>Converts digested nutrition into a reserve of up to 400% biomass. Six nutrition units correspond to 100%. The target slider sets the preferred reserve. Surplus fills the stomach one nutrition unit at a time, and the reserve also supplies food when hunger threatens.</description>
     <displayCategory>BS_Slime</displayCategory>
-    <iconPath>Icons/BS_Slime_resource</iconPath>
+    <iconPath>OmnivorousSlime/Growth</iconPath>
     <prerequisite>BS_SlimeResource</prerequisite>
     <exclusionTags><li>BodySize</li></exclusionTags>
     <biostatMet>-3</biostatMet>
@@ -20,9 +20,9 @@
   <GeneDef>
     <defName>OS_Absorption</defName>
     <label>slime absorption</label>
-    <description>Swallow living prey up to 95% of your current body size and regurgitate the contents of your stomach. With biomass growth, digested prey supplies the biomass reserve.</description>
+    <description>Use the Digester tab or right-click to swallow items. Swallow living prey up to 95% of your current body size and regurgitate the contents of your stomach. With biomass growth, digested prey supplies the biomass reserve.</description>
     <displayCategory>BS_Slime</displayCategory>
-    <iconPath>Icons/BS_Engulf</iconPath>
+    <iconPath>OmnivorousSlime/Absorption</iconPath>
     <prerequisite>BS_SlimeResource</prerequisite>
     <biostatCpx>12</biostatCpx>
     <biostatArc>5</biostatArc>
@@ -30,15 +30,14 @@
     <selectionWeight>0</selectionWeight>
     <abilities>
       <li>BS_SlimeEngulf_New</li>
-      <li>BS_SlimeRegurgitate</li>
     </abilities>
   </GeneDef>
   <XenotypeDef>
     <defName>OS_OmnivorousSlime</defName>
     <label>omnivorous slime</label>
-    <description>A mass of living gel held together by an archite core. It stores nutrients in its own body and can engulf prey almost as large as itself. Its appetite makes it a poor choice for tending crops or raising animals.</description>
+    <description>A mass of living gel held together by an archite core. It stores nutrients in its own body and can engulf prey almost as large as itself. Use the Digester tab to manage its biomass reserve, monitor digestion and release prey. It can dissolve buildings and study gene samples but struggles with crops and animals.</description>
     <descriptionShort>A growing slime with an archite core and an appetite for live prey.</descriptionShort>
-    <iconPath>Icons/BS_Slime</iconPath>
+    <iconPath>OmnivorousSlime/Omnivore</iconPath>
     <inheritable>true</inheritable>
     <factionlessGenerationWeight>0</factionlessGenerationWeight>
     <genes>
@@ -47,6 +46,8 @@
       <li>BS_SlimeResource</li>
       <li>OS_BiomassGrowth</li>
       <li>OS_Absorption</li>
+      <li>OS_Assimilation</li>
+      <li>OS_Corrosion</li>
       <li>BS_SlimeJump</li>
       <li>BS_SlimeAttack</li>
       <li>BS_SlimeProliferation</li>

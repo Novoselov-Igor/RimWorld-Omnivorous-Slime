@@ -1,0 +1,33 @@
+namespace OmnivorousSlime;
+
+internal static class Rules
+{
+    internal static float Capacity(float size) => Math.Max(.01f, size) * 75;
+    internal static int Fit(float space, float unit, int count) =>
+        space <= 0 || !float.IsFinite(unit) || unit <= 0 ? 0 :
+        (int)Math.Min(count, Math.Floor(((double)space + 0.00001) / unit));
+    internal static float Weight(float kg, int stack) => Math.Max(kg, 3f / Math.Max(stack, 1));
+    internal static float Yield(float kg, int stack, bool organic) =>
+        kg < .1f ? .03f / Math.Max(1, stack) : kg * (organic ? .1f : .01f);
+    internal static float Rate(float load) => 1 + .5f * Math.Clamp(load, 0, 1.2f);
+    internal static float Slow(float f) => Math.Clamp(f switch
+    {
+        <= .25f => 0,
+        <= .75f => (f - .25f) * .4f,
+        <= 1 => .2f + (f - .75f) * .6f,
+        _ => .35f + (f - 1) * .5f
+    }, 0, .45f);
+    internal static float Fade(int age) => Math.Clamp(2 - age / 30000f, 0, 1);
+    internal static int Rank(int n) => n >= 6 ? 3 : n >= 3 ? 2 : n >= 1 ? 1 : 0;
+    internal static int Decay(int n) => n >= 6 ? 3 : n >= 3 ? 1 : 0;
+    internal static int Limit(int hp, float eaten) => Math.Max(1, (int)Math.Round(hp * (1 - eaten)));
+    internal static float Hours(string category) => category switch
+    {
+        "Fabric" => 8,
+        "Leathery" => 14,
+        "Woody" => 24,
+        "Metallic" => 48,
+        "Stony" => 56,
+        _ => 40.8f
+    };
+}

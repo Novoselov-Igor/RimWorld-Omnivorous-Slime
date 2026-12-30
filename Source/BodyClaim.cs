@@ -1,5 +1,3 @@
-using System;
-
 namespace OmnivorousSlime;
 
 // Belongs to one corpse. This survives moving it between map, inventory and stomach.

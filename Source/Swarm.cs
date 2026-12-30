@@ -1,8 +1,5 @@
-using System;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using HarmonyLib;
-using Verse;
 
 namespace OmnivorousSlime;
 
@@ -21,16 +18,17 @@ internal static class Swarm
             var map = AccessTools.TypeByName("Biodivino.MapComponent_Enxame");
             var util = AccessTools.TypeByName("Biodivino.EnxameUtil");
             if (gene == null || map == null || util == null) throw new TypeLoadException("Divine Bio swarm");
-            lookup = AccessTools.Method(util, "De", new[] {typeof(Pawn)});
-            effect = AccessTools.Method(gene, "Efeito", new[] {typeof(string)});
-            remainder = AccessTools.Method(map, "Resto", new[] {typeof(Corpse)});
+            lookup = AccessTools.Method(util, "De", new[] { typeof(Pawn) });
+            effect = AccessTools.Method(gene, "Efeito", new[] { typeof(string) });
+            remainder = AccessTools.Method(map, "Resto", new[] { typeof(Corpse) });
             if (lookup == null || effect == null || remainder == null) throw new MissingMethodException("Divine Bio");
             HarmonyMethod Hook(string name) => new(typeof(Swarm), name);
             h.Patch(AccessTools.DeclaredMethod(typeof(Corpse), nameof(Corpse.ExposeData)), postfix: Hook(nameof(Save)));
-            h.Patch(AccessTools.Method(map, "Gastar", new[] {typeof(Corpse),typeof(float)}), prefix: Hook(nameof(Feast)));
+            h.Patch(AccessTools.Method(map, "Gastar", new[] { typeof(Corpse), typeof(float) }), prefix: Hook(nameof(Feast)));
             h.Patch(AccessTools.DeclaredMethod(typeof(Pawn), nameof(Pawn.Kill)),
                     prefix: Hook(nameof(BeforeKill)), postfix: Hook(nameof(AfterKill)));
             installed = true;
+            Symbiont.Install(h);
         }
         catch (Exception ex)
         {
@@ -38,18 +36,20 @@ internal static class Swarm
         }
     }
 
-    private static bool Fresh(Pawn pawn)
+    internal static float Wood(Pawn p) => 1 + Boost(p, "madeiraRende");
+    private static bool Fresh(Pawn p) => Boost(p, "carneFresca") > 0;
+    private static float Boost(Pawn pawn, string key)
     {
-        if (!installed || pawn?.genes == null) return false;
+        if (!installed || pawn?.genes == null) return 0;
         try
         {
             var colony = lookup.Invoke(null, new object[] { pawn });
-            return colony != null && (float)effect.Invoke(colony, new object[] { "carneFresca" }) > 0;
+            return colony == null ? 0 : (float)effect.Invoke(colony, new object[] { key });
         }
         catch (Exception ex)
         {
             Log.WarningOnce("[Omnivorous Slime] Cannot read Fresh Meat: " + ex.Message, 14476111);
-            return false;
+            return 0;
         }
     }
 
@@ -98,6 +98,7 @@ internal static class Swarm
     {
         if (prey.Corpse is not { } body) return 0;
         var claim = Claims.GetOrCreateValue(body);
-        return claim.Consume(prey.BodySize, Fresh(eater), eater.thingIDNumber);
+        float value = claim.Consume(prey.BodySize, Fresh(eater), eater.thingIDNumber);
+        return value > 0 && Active(eater) ? Symbiont.Digest(eater, prey, value) : value;
     }
 }

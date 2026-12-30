@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-
 namespace OmnivorousSlime;
 
 internal static class GrowthReplacement

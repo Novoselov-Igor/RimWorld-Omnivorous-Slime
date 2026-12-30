@@ -1,0 +1,87 @@
+using UnityEngine;
+namespace OmnivorousSlime;
+
+public sealed class DigesterTab : ITab
+{
+    Vector2 scroll;
+    private static Color Teal => new(.20f, .61f, .52f);
+    private static Color Gold => new(.78f, .52f, .22f);
+    public DigesterTab() { labelKey = "OS_Tab"; size = new Vector2(510, 488); }
+    public override bool IsVisible => SelThing is Pawn p && Active(p);
+    private static void Bar(float y, string text, float f, Color color)
+    {
+        Widgets.Label(new Rect(16, y, 478, 24), text);
+        Widgets.DrawBoxSolid(new Rect(16, y + 25, 478, 5), new Color(.19f, .22f, .24f));
+        Widgets.DrawBoxSolid(new Rect(16, y + 25, 478 * Math.Clamp(f, 0, 1), 5), color);
+    }
+    protected override void FillTab()
+    {
+        if (SelThing is not Pawn p || !Active(p)) return;
+        var s = Get(p);
+        float cap = Capacity(p), kg = Load(p);
+        var g = SlimePatches.Reserve(p);
+        var f = p.needs?.food;
+        var bodies = Bodies.List(p).ToList();
+        string load = T("Загрузка", "Load"), limit = T("предел", "limit"), food = T("Сытость", "Food"), mass = T("Биомасса", "Biomass");
+        Bar(10, $"{load}   {kg:0.##} / {cap:0.##} kg   ·   {kg / cap:P0}     {limit} {cap * 1.2f:0.##} kg", kg / cap, kg > cap ? Gold : Teal);
+        if (f != null) Bar(48, $"{food}   {f.CurLevel:0.000} / {f.MaxLevel:0.000}", f.CurLevelPercentage, Gold);
+        if (g != null)
+        {
+            Bar(86, $"{mass}   {g.Value * 6:0.000} / {g.Max * 6:0.00}   ·   {g.Value:P1} / {g.Max:P0}", g.Value / g.Max, Teal);
+            float goal = SlimePatches.Goal(g);
+            Widgets.Label(new Rect(16, 123, 164, 26), T("Цель ", "Target ") + goal.ToString("P1"));
+            float choice = Widgets.HorizontalSlider(new Rect(173, 125, 320, 24), goal, 0, g.Max, true);
+            if (Math.Abs(choice - goal) > .0001f) g.SetTargetValuePct(choice / g.Max);
+        }
+        else Widgets.Label(new Rect(16, 98, 478, 40), T("Новый ген роста неактивен.", "Biomass growth is inactive."));
+        string trace = T("100% биомассы = 6 ед. питания. Последнего обмена ещё нет.", "100% biomass = 6 nutrition. No transfer yet.");
+        if (Transfers.Log.TryGetValue(p, out var x))
+            trace = $"{mass}   {x.Before:0.000} + {x.Input:0.000} → {x.After:0.000}\n{food}   {x.Food:0.000} + {x.Sent:0.000} → {x.Food + x.Sent:0.000}   " + (x.Excess > 0 ? T("Потери ", "Lost ") + x.Excess.ToString("0.000") : "");
+        Widgets.Label(new Rect(16, 151, 478, 48), trace);
+        if (p.CurJob?.def == OS_Dissolve)
+        {
+            if (Widgets.ButtonText(new Rect(16, 203, 146, 32), T("Оторваться", "Detach")))
+                Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
+                  T("После первого укуса отрыв стоит 0,3 биомассы. Продолжить?", "Detaching after a bite costs 0.3 biomass. Continue?"),
+                  () => { if (p.CurJob?.def == OS_Dissolve) p.jobs.EndCurrentJob(JobCondition.InterruptForced); }, true));
+        }
+        else if (Widgets.ButtonText(new Rect(16, 203, 146, 32), T("Поглотить", "Swallow"))) Controls.Target(p);
+        if (Widgets.ButtonText(new Rect(168, 203, 157, 32), T("Выплюнуть вещь", "Spit out item")) && s?.Spit() != true && !Bodies.Release(p, false))
+            Reject(T("Нет целых предметов", "No intact items"), p);
+        if (Widgets.ButtonText(new Rect(331, 203, 163, 32), T("Выпустить живого", "Release live prey")) && !Bodies.Release(p, true))
+            Reject(T("Нет живой добычи", "No live prey"), p);
+        var rows = new List<string>();
+        foreach (var t in bodies) rows.Add($"• {t.LabelCap}   ·   {t.GetStatValue(StatDefOf.Mass):0.##} kg");
+        if (s != null)
+        {
+            var next = s.Next;
+            float remainingLoad = kg;
+            float wait = 0;
+            if (next != null)
+            {
+                float expected = s.Queue.Sum(b => b.M.Nutrition * b.Count);
+                string total = T("В очереди", "Queued");
+                rows.Add($"{total}  ·  +{expected:0.####} BM  ·  +{expected / 6:P2}");
+            }
+            foreach (var b in s.Queue.OrderBy(b => b.M.Priority))
+            {
+                string label = b.Item?.Label ?? DefDatabase<ThingDef>.GetNamedSilentFail(b.M.Name)?.label ?? b.M.Name;
+                string prefix = (b == next ? "▶ " : "• ") + (b.Danger ? "⚠ " : "");
+                rows.Add(prefix + label + "   " + (b == next ? b.Progress.ToString("P0") : "") + Hazards.Timer(b.Item));
+                float rate = Rules.Rate((remainingLoad - .5f * b.Weight) / cap);
+                wait += s.Duration(b) * (b.Count - b.Progress) * rate / Rules.Rate((kg - .5f * b.M.Weight) / cap);
+                remainingLoad -= b.Weight;
+                rows.Add($"    {b.Weight:0.###} kg    +{b.Count * b.M.Nutrition:0.####} BM    ≈ {wait:0.##} " + T("ч до конца", "h to finish"));
+            }
+            if (rows.Count == 0) rows.Add(T("Переработчик пуст.", "Digester empty."));
+            rows.AddRange(s.Details());
+        }
+        if (s == null && bodies.Count == 0) rows.Add(T("Переработчик пуст.", "Digester empty."));
+        rows.Add(T("ПКМ по предмету или кнопка «Поглотить».", "Right-click an item or click Swallow."));
+        rows.Add(T("Для живой цели призовите слизь на службу.", "Draft the slime to target live prey."));
+        var view = new Rect(0, 0, 455, Math.Max(222, rows.Count * 26));
+        Widgets.BeginScrollView(new Rect(16, 247, 478, 225), ref scroll, view);
+        try { for (int i = 0; i < rows.Count; i++) Widgets.Label(new Rect(0, i * 26, 455, 26), rows[i]); }
+        finally { Widgets.EndScrollView(); }
+    }
+}

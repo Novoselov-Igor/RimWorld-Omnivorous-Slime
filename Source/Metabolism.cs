@@ -1,5 +1,3 @@
-using System;
-
 namespace OmnivorousSlime;
 
 // All quantities here are nutrition units, not normalized hunger or resource bars.
@@ -21,6 +19,7 @@ public static class Metabolism
         // This is an absolute buffer, independent of maximum stomach size.
         float emergency = Math.Max(0, 0.3f - food);
         float sent = Math.Min(space, Math.Min(total, Math.Max(emergency, total - target)));
+        if (sent < 0.000001f && total <= capacity) sent = 0;
         float left = total - sent;
         return new(Math.Min(left, capacity), sent, Math.Max(0, left - capacity));
     }

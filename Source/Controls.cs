@@ -1,0 +1,221 @@
+using UnityEngine;
+using System.Runtime.CompilerServices;
+namespace OmnivorousSlime;
+
+internal static class Transfers
+{
+    internal sealed record Entry(float Before, float Input, float After, float Food, float Sent, float Excess);
+    internal static readonly ConditionalWeakTable<Pawn, Entry> Log = new();
+    internal static void Record(Pawn p, float before, float input, float after, float food, float sent, float excess)
+        => Log.AddOrUpdate(p, new Entry(before, input, after, food, sent, excess));
+}
+
+internal static class Controls
+{
+    [ThreadStatic] internal static Thing Finishing;
+    internal static void Install(Harmony h)
+    {
+        void Hook(Type t, string name, string fn, bool prefix = false)
+        {
+            try
+            {
+                var m = new HarmonyMethod(typeof(Controls), fn);
+                h.Patch(AccessTools.Method(t, name), prefix: prefix ? m : null, postfix: prefix ? null : m);
+            }
+            catch (Exception e) { Verse.Log.Error($"[Omnivorous Slime] {fn}: {e}"); }
+        }
+        Hook(typeof(Thing), "GetInspectTabs", nameof(Tabs));
+        Hook(typeof(Pawn), "GetGizmos", nameof(Actions));
+        Hook(typeof(Pawn), "GetChildHolders", nameof(Holders));
+        Hook(typeof(Thing), "Ingested", nameof(QueueMeal), true);
+        Hook(typeof(JobGiver_GetFood), "GetPriority", nameof(FoodPriority));
+        try
+        {
+            h.Patch(AccessTools.Method(AccessTools.TypeByName("BigAndSmall.EngulfHediff"), "Engulf"),
+            postfix: new HarmonyMethod(typeof(Bodies), nameof(Bodies.Limit)));
+        }
+        catch (Exception e) { Verse.Log.Error("[Omnivorous Slime] Prey mass check: " + e); }
+        Bodies.Install(h);
+        Corrosion.Install(h);
+        Hazards.Install(h);
+    }
+    static void Holders(Pawn __instance, List<IThingHolder> __0)
+    {
+        if (Get(__instance) is { } s && !__0.Contains(s)) __0.Add(s);
+    }
+    static void Tabs(Thing __instance, ref IEnumerable<InspectTabBase> __result)
+    {
+        if (__instance is not Pawn p || !Active(p) || p.Faction != Faction.OfPlayer) return;
+        var list = __result?.ToList() ?? new List<InspectTabBase>();
+        if (list.Any(t => t is DigesterTab)) return;
+        int i = list.FindIndex(t => t is ITab_Pawn_Health);
+        list.Insert(i < 0 ? list.Count : i + 1, InspectTabManager.GetSharedInstance(typeof(DigesterTab)));
+        __result = list;
+    }
+    static void Actions(Pawn __instance, ref IEnumerable<Gizmo> __result)
+    {
+        var p = __instance;
+        if (!Active(p) || !p.Spawned || p.Faction != Faction.OfPlayer || p.Downed) return;
+        __result = __result.Append(new Command_Action
+        {
+            defaultLabel = T("Переработчик", "Digester"),
+            defaultDesc = T("Загрузка, очередь, эффекты и точный обмен биомассы.", "Load, digestion queue, effects and exact biomass transfer."),
+            icon = ContentFinder<Texture2D>.Get("OmnivorousSlime/Omnivore"),
+            action = () => InspectPaneUtility.OpenTab(typeof(DigesterTab))
+        }).Append(new Command_Action
+        {
+            defaultLabel = T("Поглотить", "Swallow"),
+            defaultDesc = T("Выберите предмет, труп или постройку.", "Choose an item, corpse or structure."),
+            icon = ContentFinder<Texture2D>.Get("OmnivorousSlime/Absorption"),
+            action = () => Target(p)
+        });
+    }
+    internal static void Target(Pawn p)
+    {
+        Find.Targeter.BeginTargeting(new TargetingParameters
+        {
+            canTargetItems = true,
+            canTargetCorpses = true,
+            canTargetBuildings = p.genes.HasActiveGene(OS_Corrosion),
+            canTargetPawns = true,
+            canTargetSelf = false,
+            canTargetLocations = false
+        }, x => Order(p, x.Thing), p);
+    }
+    static void FoodPriority(Pawn __0, ref float __result)
+    {
+        if (__result <= 0 || !Active(__0)) return;
+        var p = __0;
+        if (Load(p) >= Capacity(p) || Get(p)?.Queue.Any(b => b.M.Food && b.M.Nutrition > 0) == true ||
+           (SlimePatches.Reserve(p) is { } g && g.Value >= g.Max && p.needs?.food?.CurLevelPercentage >= .999f)) __result = 0;
+    }
+    static bool QueueMeal(Thing __instance, Pawn __0, float __1, ref float __result)
+    {
+        var t = __instance;
+        var p = __0;
+        if (t == Finishing || !Active(p) || !p.Spawned || t.Destroyed || t.def.category != ThingCategory.Item ||
+            !Material.Meal(t)) return true;
+        var m = Material.For(t, p);
+        int limit = t.def.ingestible.maxNumToIngestAtOnce;
+        int count = m.Nutrition > 0 ? Math.Max(1, (int)Math.Ceiling(__1 / m.Nutrition)) : 1;
+        count = Math.Min(count, Math.Min(t.stackCount, limit > 0 ? limit : int.MaxValue));
+        int n = Rules.Fit(Capacity(p) * 1.2f - Load(p), m.Weight, count);
+        if (n > 0) Ensure(p).Store(t, n, m);
+        else Reject(T("Переработчик заполнен", "Digester is full"), p);
+        __result = 0;
+        return false;
+    }
+    internal static bool Item(Thing t) => t is Corpse || (t != null && t.def.category == ThingCategory.Item && t.def.EverHaulable);
+    internal static string Blocked(Pawn p, Thing t)
+    {
+        if (!Active(p) || p.Downed || !p.Spawned || t == null || !t.Spawned || p.Map != t.Map ||
+            !p.health.capacities.CapableOf(DefDatabase<PawnCapacityDef>.GetNamed("Eating"))) return T("Недоступно", "Unavailable");
+        if (t is MinifiedThing mini && (mini.InnerThing is not Building inner || !inner.def.destroyable ||
+            inner.questTags?.Count > 0 || (inner is IThingHolder owner && owner.GetDirectlyHeldThings()?.Count > 0) ||
+            inner.AllComps?.OfType<IThingHolder>().Any(x => x.GetDirectlyHeldThings()?.Count > 0) == true))
+            return T("Проверьте содержимое постройки", "Check the contents first");
+        if (t.questTags?.Count > 0 || !t.def.destroyable || t is IThingHolder holder && t is not Corpse and not MinifiedThing &&
+            holder.GetDirectlyHeldThings()?.Count > 0) return T("Защищённый объект", "Protected object");
+        if (t is Building b && !Corrosion.Allowed(p, b)) return T("Нельзя разъесть", "Cannot dissolve");
+        if (t is not Building && !Item(t)) return T("Неподходящая цель", "Invalid target");
+        if (t is not Building && Rules.Fit(1.2f * Capacity(p) - Load(p), Material.For(t, p).Weight, 1) == 0)
+            return T("Нет места", "No space");
+        if (!p.CanReach(t, PathEndMode.Touch, Danger.Deadly)) return T("Нет пути", "No path");
+        return null;
+    }
+    internal static void Order(Pawn p, Thing t)
+    {
+        if (t is Pawn victim)
+        {
+            var a = p.abilities?.GetAbility(DefDatabase<AbilityDef>.GetNamed("BS_SlimeEngulf_New"));
+            if (a == null || !p.Drafted) { Reject(T("Для захвата живой цели призовите слизь на службу", "Draft the slime to engulf live prey"), p); return; }
+            if (a.GizmoDisabled(out var why)) { Reject(why, p); return; }
+            if (!Symbiont.Fits(p, victim, 1.2f)) { Reject(T("Добыча не помещается", "Prey will not fit"), p); return; }
+            if (Symbiont.Mod(p, "engolirAoPuxar") > 0 && victim.Downed && victim.HostileTo(p) && victim.RaceProps.IsFlesh &&
+                p.Position.InHorDistOf(victim.Position, 12.9f) && GenSight.LineOfSight(p.Position, victim.Position, p.Map))
+            {
+                if (!Symbiont.Fits(p, victim, 1))
+                    Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(T("Перегруз. Продолжить?", "Overload. Continue?"), () => Bodies.Capture(p, victim), true));
+                else Bodies.Capture(p, victim);
+                return;
+            }
+            if (!a.verb.ValidateTarget(victim, true) || !a.CanApplyOn(new LocalTargetInfo(victim))) return;
+            if (a.verb.CanHitTarget(victim))
+            {
+                if (!Symbiont.Fits(p, victim, 1))
+                    Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(T("Перегруз. Продолжить?", "Overload. Continue?"), () => a.QueueCastingJob(victim, victim), true));
+                else a.QueueCastingJob(victim, victim);
+            }
+            else Reject(T("Цель недоступна для захвата", "Cannot engulf target"), p);
+            return;
+        }
+        if (Blocked(p, t) is { } reason) { Reject(reason, p); return; }
+        bool building = t is Building;
+        int n = 1;
+        void Issue()
+        {
+            if (Blocked(p, t) is { } msg) { Reject(msg, p); return; }
+            var j = JobMaker.MakeJob(building ? OS_Dissolve : OS_Swallow, t);
+            j.count = n;
+            p.jobs.TryTakeOrderedJob(j, JobTag.Misc);
+        }
+        if (building)
+        {
+            Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(Corrosion.Describe(p, (Building)t), Issue, true));
+            return;
+        }
+        var m = Material.For(t, p);
+        float cap = Capacity(p), load = Load(p);
+        n = Rules.Fit(cap * 1.2f - load, m.Weight, t.def.IsDrug ? 1 : t.stackCount);
+        bool over = load + n * m.Weight > cap + .0001f;
+        bool risk = t.TryGetComp<CompExplosive>() != null || m.Name == "BOR_Neutronium";
+        var text = $"{t.LabelNoCount} × {n}   ·   {n * m.Weight:0.###} kg   ·   +{n * m.Nutrition:0.####} BM";
+        if (over) text += T("\nПерегруз!", "\nOverload!");
+        if (risk) text += T("\nВзрывоопасно! ", "\nExplosive! ") + t.TryGetComp<CompExplosive>()?.Props.explosiveDamageType?.label;
+        if (m.Name == "BOR_Tenebrite") text += T("\nРиск тенебрального психоза.", "\nTenebral psychosis risk.");
+        if (!m.Food) text += T("\nВремя на пустой желудок, ч ≈ ", "\nTime if empty, hours ≈ ") + (m.Hours * n * (1 + .25f * n * m.Weight / cap) / p.BodySize).ToString("0.##");
+        if (t is GeneSetHolderBase || t.def.IsWeapon || t.def.defName.StartsWith("Subcore"))
+            text += "\n" + (p.genes.HasActiveGene(OS_Assimilation) ? Processor.Preview(t) : T("Ассимиляция неактивна", "Assimilation inactive"));
+        if (t.def.defName.Contains("NeuralStack") || t.def.defName.EndsWith("Bladelink") || t.def.defName is "Mechlink" or "AC_ArchotechStack")
+            text += T("\nУникальный предмет и его данные будут уничтожены!", "\nThe unique item and its data will be destroyed!");
+        if (n > 1 || over || risk || !m.Food || t.def.IsDrug || t.IsForbidden(p))
+            Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(text + T("\nПереварить безвозвратно?", "\nDigest permanently?"), Issue, true));
+        else Issue();
+    }
+}
+
+public sealed class SwallowProvider : FloatMenuOptionProvider
+{
+    protected override bool Drafted => true;
+    protected override bool Undrafted => true;
+    protected override bool Multiselect => false;
+    protected override bool RequiresManipulation => false;
+    protected override FloatMenuOption GetSingleOptionFor(Thing t, FloatMenuContext context)
+    {
+        var p = context.FirstSelectedPawn;
+        if (!Active(p) || !(Controls.Item(t) || t is Building && p.genes.HasActiveGene(OS_Corrosion))) return null;
+        var reason = Controls.Blocked(p, t);
+        string label = (t is Building ? T("Присосаться", "Dissolve") : T("Поглотить", "Swallow")) + " · " + t.Label;
+        return reason == null ? new FloatMenuOption(label, () => Controls.Order(p, t)) : new FloatMenuOption(label + " (" + reason + ")", null);
+    }
+}
+
+public sealed class Swallow : JobDriver
+{
+    public override bool TryMakePreToilReservations(bool errorOnFailed) => pawn.Reserve(TargetThingA, job, 1, -1, null, errorOnFailed);
+    protected override IEnumerable<Toil> MakeNewToils()
+    {
+        this.FailOnDespawnedOrNull(TargetIndex.A);
+        yield return Toils_Goto.GotoThing(TargetIndex.A, PathEndMode.Touch);
+        yield return Toils_General.Wait(60, TargetIndex.A).WithProgressBarToilDelay(TargetIndex.A).FailOnCannotTouch(TargetIndex.A, PathEndMode.Touch);
+        yield return Toils_General.Do(() =>
+        {
+            var t = TargetThingA;
+            if (Controls.Blocked(pawn, t) is { } reason) { Reject(reason, pawn); return; }
+            if (t is Corpse) { Bodies.Capture(pawn, t); return; }
+            var m = Material.For(t, pawn);
+            int n = Rules.Fit(1.2f * Capacity(pawn) - Load(pawn), m.Weight, Math.Min(job.count, t.stackCount));
+            if (n > 0) Ensure(pawn).Store(t, n, m);
+        });
+    }
+}

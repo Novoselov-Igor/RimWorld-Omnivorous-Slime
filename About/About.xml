@@ -4,9 +4,9 @@
   <author>Novoselov-Igor</author>
   <packageId>NovoselovIgor.OmnivorousSlime</packageId>
   <supportedVersions><li>1.7</li></supportedVersions>
-  <modVersion>0.1.0</modVersion>
+  <modVersion>0.2.0</modVersion>
   <url>https://github.com/Novoselov-Igor/RimWorld-Omnivorous-Slime</url>
-  <description>A new slime xenotype for Big and Small. Engulf prey to build biomass. Early prototype for RimWorld 1.7. Divine Bio is optional.</description>
+  <description>Adds the Omnivorous Slime and its Digester tab. Right-click items and structures to digest them. Replaces BS_SlimeGrowth on xenotype definitions that use it. Test build for RimWorld 1.7. Divine Bio, Altered Carbon and Beyond Our Reach are optional.</description>
   <modDependencies>
     <li><packageId>Ludeon.RimWorld.Biotech</packageId><displayName>Biotech</displayName></li>
     <li>
@@ -37,5 +37,7 @@
     <li>RedMattis.BigSmall.Core</li>
     <li>RedMattis.BSSlimes</li>
     <li>Biodivino.Core</li>
+    <li>bambaryla.bor.redux</li>
+    <li>hlx.UltratechAlteredCarbon</li>
   </loadAfter>
 </ModMetaData>

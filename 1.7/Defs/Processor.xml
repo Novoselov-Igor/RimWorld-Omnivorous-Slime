@@ -1,0 +1,39 @@
+<Defs>
+  <HediffDef>
+    <defName>OS_Processor</defName>
+    <label>slime digester</label>
+    <description>Stored materials, digestion and temporary adaptations.</description>
+    <hediffClass>OmnivorousSlime.Processor</hediffClass>
+    <isBad>false</isBad>
+    <everCurableByItem>false</everCurableByItem>
+    <initialSeverity>1</initialSeverity>
+  </HediffDef>
+  <JobDef>
+    <defName>OS_Swallow</defName>
+    <driverClass>OmnivorousSlime.Swallow</driverClass>
+    <reportString>swallowing TargetA.</reportString>
+  </JobDef>
+  <JobDef>
+    <defName>OS_Dissolve</defName>
+    <driverClass>OmnivorousSlime.Dissolve</driverClass>
+    <reportString>dissolving TargetA.</reportString>
+  </JobDef>
+  <GeneDef>
+    <defName>OS_Assimilation</defName>
+    <label>archite assimilation</label>
+    <description>Learn adaptations from gene samples and temporarily use parts from advanced equipment. Memories decay over three days if the gene is removed.</description>
+    <displayCategory>BS_Slime</displayCategory>
+    <iconPath>OmnivorousSlime/Assimilation</iconPath>
+    <prerequisite>OS_Absorption</prerequisite>
+    <biostatArc>3</biostatArc><biostatCpx>8</biostatCpx><selectionWeight>0</selectionWeight>
+  </GeneDef>
+  <GeneDef>
+    <defName>OS_Corrosion</defName>
+    <label>structure digestion</label>
+    <description>Latch onto a building and dissolve it into its materials. Detaching early costs 0.3 biomass. Lost maximum durability cannot be repaired.</description>
+    <displayCategory>BS_Slime</displayCategory>
+    <iconPath>OmnivorousSlime/Corrosion</iconPath>
+    <prerequisite>OS_Absorption</prerequisite>
+    <biostatArc>2</biostatArc><biostatCpx>6</biostatCpx><selectionWeight>0</selectionWeight>
+  </GeneDef>
+</Defs>
