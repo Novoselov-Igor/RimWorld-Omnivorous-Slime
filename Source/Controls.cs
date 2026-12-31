@@ -58,9 +58,11 @@ internal static class Controls
     {
         var p = __instance;
         if (!Active(p) || !p.Spawned || p.Faction != Faction.OfPlayer || p.Downed) return;
+        string timer = Get(p) is { passengers.Count: > 0 } s ?
+            (s.Paused ? " " + ShelterClock.Display(s.ShelterLeft) : " !") : "";
         __result = __result.Append(new Command_Action
         {
-            defaultLabel = T("Переработчик", "Digester"),
+            defaultLabel = T("Переработчик", "Digester") + timer,
             defaultDesc = T("Загрузка, очередь, эффекты и точный обмен биомассы.", "Load, digestion queue, effects and exact biomass transfer."),
             icon = ContentFinder<Texture2D>.Get("OmnivorousSlime/Omnivore"),
             action = () => InspectPaneUtility.OpenTab(typeof(DigesterTab))
@@ -105,7 +107,7 @@ internal static class Controls
         var p = __0;
         var food = p.needs?.food;
         if (food == null) return;
-        if (Load(p) >= Capacity(p) || (SlimePatches.Reserve(p) is { } g &&
+        if (Get(p)?.Paused == true || Load(p) >= Capacity(p) || (SlimePatches.Reserve(p) is { } g &&
             g.Value >= SlimePatches.Limit(g) && food.CurLevelPercentage >= .999f))
         {
             __result = 0;
@@ -179,6 +181,11 @@ internal static class Controls
         TraceLog.Event("order", p, $"target={TraceLog.Id(t)}");
         if (t is Pawn victim)
         {
+            if (Bodies.FriendTarget(p, victim) && Symbiont.Resource(p) != null)
+            {
+                Bodies.OrderShelter(p, victim);
+                return;
+            }
             var a = p.abilities?.GetAbility(DefDatabase<AbilityDef>.GetNamed("BS_SlimeEngulf_New"));
             if (a == null || !p.Drafted) { Reject(T("Для захвата живой цели призовите слизь на службу", "Draft the slime to engulf live prey"), p); return; }
             if (a.GizmoDisabled(out var why))
@@ -266,6 +273,15 @@ public sealed class SwallowProvider : FloatMenuOptionProvider
     protected override bool Undrafted => true;
     protected override bool Multiselect => false;
     protected override bool RequiresManipulation => false;
+    protected override FloatMenuOption GetSingleOptionFor(Pawn v, FloatMenuContext context)
+    {
+        var p = context.FirstSelectedPawn;
+        if (!Active(p) || !p.Drafted || !Bodies.FriendTarget(p, v) || Symbiont.Resource(p) == null) return null;
+        string label = T("Взять под защиту", "Shelter") + " · " + v.LabelShortCap;
+        if (Bodies.ShelterReason(p, v, 1.2f) is { } why) return new FloatMenuOption(label + " (" + why + ")", null);
+        return new FloatMenuOption(label, () => Bodies.OrderShelter(p, v));
+    }
+
     protected override FloatMenuOption GetSingleOptionFor(Thing t, FloatMenuContext context)
     {
         var p = context.FirstSelectedPawn;
@@ -296,6 +312,13 @@ public sealed class Swallow : JobDriver
         yield return Toils_General.Do(() =>
         {
             var t = TargetThingA;
+            if (job.def == OS_Shelter)
+            {
+                if (t is not Pawn v) return;
+                if (Bodies.ShelterReason(pawn, v, job.count == 120 ? 1.2f : 1) is { } why) { Reject(why, pawn); return; }
+                if (!Bodies.Capture(pawn, v)) Reject(T("Не удалось взять под защиту", "Could not shelter pawn"), pawn);
+                return;
+            }
             if (Controls.Blocked(pawn, t) is { } reason) { Reject(reason, pawn); return; }
             if (job.def == OS_Siphon)
             {

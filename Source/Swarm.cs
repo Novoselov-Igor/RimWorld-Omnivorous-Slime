@@ -96,7 +96,7 @@ internal static class Swarm
 
     internal static float BodyNutrition(Pawn eater, Pawn prey)
     {
-        if (prey.Corpse is not { } body) return 0;
+        if (prey.Corpse is not { } body || Get(eater)?.Paused == true) return 0;
         var claim = Claims.GetOrCreateValue(body);
         float value = claim.Consume(prey.BodySize, Fresh(eater), eater.thingIDNumber);
         return value > 0 && Active(eater) ? Symbiont.Digest(eater, prey, value, claim.Remaining) : value;

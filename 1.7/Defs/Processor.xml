@@ -9,6 +9,11 @@
     <initialSeverity>1</initialSeverity>
   </HediffDef>
   <JobDef>
+    <defName>OS_Shelter</defName>
+    <driverClass>OmnivorousSlime.Swallow</driverClass>
+    <reportString>sheltering TargetA.</reportString>
+  </JobDef>
+  <JobDef>
     <defName>OS_Swallow</defName>
     <driverClass>OmnivorousSlime.Swallow</driverClass>
     <reportString>swallowing TargetA.</reportString>

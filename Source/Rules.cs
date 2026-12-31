@@ -36,6 +36,15 @@ internal static class Rules
         Math.Max(0, gross - Math.Min(Math.Max(0, livingBody), Math.Max(0, allowance)));
     internal static bool Unique(string name) => name.Contains("NeuralStack") || name.EndsWith("ArchotechStack") ||
         name.EndsWith("Bladelink") || name == "Mechlink";
+    // A dead pawn is briefly between its live holder and its corpse.
+    // Wait for the corpse rather than trying to spawn a dead pawn.
+    internal static string PassengerExit(bool corpse, bool dead, bool friend, bool needsSymbiont, bool hasSymbiont)
+    {
+        if (corpse) return "passenger_died";
+        if (dead) return null;
+        if (!friend) return "allegiance";
+        return needsSymbiont && !hasSymbiont ? "symbiont_lost" : null;
+    }
     internal static bool FitsBody(float size, float prey) => prey <= size * .95f;
     internal static (float cost, int count) Portion(float stored, float cost, int count, int limit, int normal, float ratio)
     {

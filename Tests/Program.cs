@@ -152,6 +152,25 @@ Require(Origin(temporary: true, generated: true) == Source.None &&
     Origin(owned: true, generated: true) == Source.None && Origin() == Source.None, "No invented salvage");
 Console.WriteLine("OK: free structures, paid frames, mining and map ruins");
 
+Require(Rules.PassengerExit(false, false, true, true, true) == null, "Keep protected passenger");
+Require(Rules.PassengerExit(false, false, true, false, false) == null, "Unbound ally does not need Divine Bio");
+Require(Rules.PassengerExit(false, false, true, true, false) == "symbiont_lost", "Drop on symbiont loss");
+Require(Rules.PassengerExit(false, false, false, true, true) == "allegiance", "Release former ally");
+Require(Rules.PassengerExit(false, true, false, true, false) == null, "Wait for corpse");
+Require(Rules.PassengerExit(true, true, false, true, false) == "passenger_died", "Protect remains");
+Console.WriteLine("OK: passenger release, allegiance, symbiont loss and death");
+
+int until = ShelterClock.Start(123, 0, false);
+Require(until == 12623 && ShelterClock.Start(5000, until, true) == until, "One five-hour pause for all allies");
+Require(ShelterClock.Display(ShelterClock.Left(123, until)) == "5:00" &&
+    ShelterClock.Display(ShelterClock.Left(12622, until)) == "0:01", "Never round away a live warning");
+Require(ShelterClock.Left(12623, until) == 0 && ShelterClock.Work(12622, until, 60) == 0 &&
+    ShelterClock.Work(12623, until, 60) == 0 && ShelterClock.Work(12636, until, 60) == 13,
+    "No work saved up during shelter");
+Require(ShelterClock.Start(13000, until, true) == until && ShelterClock.Start(13000, until, false) == 25500,
+    "Only a new group restarts the clock");
+Console.WriteLine("OK: shared shelter deadline, rounding, partial tick and no extension");
+
 var voracious = BodyShare.Plan(6, 1, 1.495f, 80, 150);
 Equal(voracious.Offered, 119.6f);
 Equal(voracious.Left(voracious.Accepted(0, 119.6f)), 7.774f);

@@ -16,6 +16,12 @@ internal static partial class Bodies
             }
             catch (Exception e) { Log.Warning($"[Omnivorous Slime] {fn}: {e.Message}"); }
         }
+        try
+        {
+            h.Patch(AccessTools.DeclaredMethod(t, "Engulf"), transpiler: new HarmonyMethod(typeof(Bodies), nameof(ShelterNotice)));
+        }
+        catch (Exception e) { TraceLog.Error("shelter_notice", e); }
+        WoundSeal.Install(h);
         Hook("DestroyCorpse", nameof(Recover));
         Hook("Tick", nameof(CanDigest));
         try
@@ -30,11 +36,30 @@ internal static partial class Bodies
         }
         catch (Exception e) { TraceLog.Error("acid_damage", e); }
     }
+    // Keep the Big and Small colonist alarm for actual attacks. Match only
+    // the test guarding its message, not other IsColonist checks.
+    static IEnumerable<CodeInstruction> ShelterNotice(IEnumerable<CodeInstruction> instructions)
+    {
+        var code = instructions.ToList();
+        var colonist = AccessTools.PropertyGetter(typeof(Pawn), nameof(Pawn.IsColonist));
+        int i = code.FindIndex(op => op.opcode == OpCodes.Ldstr && op.operand as string == "BS_EngulfedColonist");
+        if (i >= 2 && code[i - 2].Calls(colonist) &&
+            (code[i - 1].opcode == OpCodes.Brfalse_S || code[i - 1].opcode == OpCodes.Brfalse))
+        {
+            code[i - 2] = new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(code[i - 2]);
+            code.Insert(i - 1, CodeInstruction.Call(typeof(Bodies), nameof(NotifyCapture)));
+        }
+        return code;
+    }
+    static bool NotifyCapture(Pawn v, Hediff holder) => v.IsColonist &&
+        !(Active(holder.pawn) && holder.pawn.CurJob?.def == OS_Shelter && OS_Shelter != null && Friend(holder.pawn, v));
+
     static bool Friend(Pawn p, Pawn other) => other != null && p.Faction != null &&
         other.Faction == p.Faction && !other.IsPrisoner && !other.HostileTo(p);
     static bool Shelter(Hediff __instance, Pawn __3, ref bool __result)
     {
-        if (!Active(__instance.pawn) || !Friend(__instance.pawn, __3)) return true;
+        var p = __instance.pawn;
+        if (!Active(p) || Get(p)?.Paused != true) return true;
         __result = true; // Skip both sides of the attack loop for protected passengers.
         return false;
     }
@@ -52,8 +77,8 @@ internal static partial class Bodies
         if (live.Length == 0) { s.damageHeld = 0; return; }
         foreach (var v in live)
         {
-            if (Friend(p, v)) Heal(v, Symbiont.Healing(p, "curaAliadoEngolido") * delta / 60);
-            else Symbiont.Resist(p, v, delta);
+            if (Inside(p)?.Contains(v) != true) continue;
+            if (!s.Paused) Symbiont.Resist(p, v, delta);
         }
     }
 
@@ -62,8 +87,11 @@ internal static partial class Bodies
     static bool CanDigest(Hediff __instance)
     {
         var p = __instance.pawn;
-        if (p?.genes?.GetGene(OS_Absorption) == null && Get(p) == null) return true;
-        return p.Spawned && Active(p);
+        var s = Get(p);
+        if (p?.genes?.GetGene(OS_Absorption) == null && s == null) return true;
+        if (!p.Spawned || !Active(p)) return false;
+        RestorePassengers(s);
+        return s?.Paused != true;
     }
 
     // BS damages a corpse before calling DestroyCorpse at <20 HP. Preserve
@@ -81,6 +109,7 @@ internal static partial class Bodies
 
     static DamageWorker.DamageResult DamageInside(Thing t, DamageInfo hit, Hediff holder)
     {
+        if (Get(holder.pawn)?.Paused == true) return new DamageWorker.DamageResult();
         if (t is Corpse && Active(holder.pawn))
         {
             if (t.HitPoints < 20) return new DamageWorker.DamageResult();
@@ -113,7 +142,7 @@ internal static partial class Bodies
     {
         var p = __instance.pawn;
         if (!Active(p)) return true;
-        if (!p.Spawned || __0?.InnerPawn is not { } v) return false;
+        if (!p.Spawned || __0?.InnerPawn is not { } v || Get(p)?.Paused == true) return false;
         var s = Ensure(p);
         bool Stop(string reason)
         {

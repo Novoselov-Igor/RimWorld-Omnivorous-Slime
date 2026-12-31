@@ -36,11 +36,12 @@ public sealed partial class Processor : Hediff, IThingHolder
         Scribe_Collections.Look(ref Queue, "queue", LookMode.Deep);
         if (Scribe.mode == LoadSaveMode.PostLoadInit) RestoreQueue();
         State();
+        ExposePassengers();
         if (Scribe.mode == LoadSaveMode.PostLoadInit || Scribe.mode == LoadSaveMode.Saving)
         {
             TraceLog.FlushPending(pawn);
             TraceLog.Event(Scribe.mode == LoadSaveMode.Saving ? "save" : "load", pawn,
-                $"queue={Queue.Count} objects={Contents.Count} kg={Mass:0.####}");
+                $"queue={Queue.Count} objects={Contents.Count} passengers={passengers.Count} until={shelterUntil} kg={Mass:0.####}");
             if (TraceLog.Enabled) foreach (var b in Queue.Take(20)) TraceLog.Item(pawn, b, "saved_batch");
         }
     }
@@ -116,6 +117,7 @@ public sealed partial class Processor : Hediff, IThingHolder
         elapsed = 0;
         AdvanceMemory(ticks);
         Queue.RemoveAll(b => b.Item != null && !Contents.Contains(b.Item));
+        Bodies.CheckPassengers(this);
         if (!Active(pawn))
         {
             if (pawn.genes?.GetGene(OS_Absorption) == null)
@@ -147,7 +149,8 @@ public sealed partial class Processor : Hediff, IThingHolder
                 traced = Next;
             }
         }
-        DigestQueue(ticks, pawn.Spawned);
+        int work = ShelterClock.Work(Find.TickManager.TicksGame, shelterUntil, ticks);
+        if (work > 0) DigestQueue(work, pawn.Spawned);
         if (pawn.Dead) return;
         if (pawn.Spawned && !oversized) ClearOverload();
         UpdateStats(ticks);
@@ -155,6 +158,7 @@ public sealed partial class Processor : Hediff, IThingHolder
 
     private void DigestQueue(int ticks, bool onMap)
     {
+        if (Paused) return;
         float hours = ticks / 2500f;
         for (int i = 0; i < 128 && hours > 0 && Next is { } b; i++)
         {
@@ -212,7 +216,7 @@ public sealed partial class Processor : Hediff, IThingHolder
 
     internal float NextMealTicks()
     {
-        float hours = 0;
+        float hours = ShelterLeft / 2500f;
         foreach (var b in Queue)
         {
             if (!b.M.Food) continue;

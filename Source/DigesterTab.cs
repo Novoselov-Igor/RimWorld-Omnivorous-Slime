@@ -72,10 +72,15 @@ public sealed class DigesterTab : ITab
         }
         if (Widgets.ButtonText(new Rect(331, 203, 163, 32), T("Выпустить живого", "Release live prey")))
         {
-            if (!bodies.Any(t => t is Pawn)) Reject(T("Нет живой добычи", "No live prey"), p);
-            else if (!Bodies.Release(p, true)) Reject(T("Нет места для выпуска", "No room to release the pawn"), p);
+            Bodies.ReleaseMenu(p);
         }
         var rows = new List<string>();
+        if (s is { passengers.Count: > 0 })
+        {
+            rows.Add(s.Paused ? T("Пауза пищеварения  ·  осталось ", "Digestion paused  ·  time left ") +
+                ShelterClock.Display(s.ShelterLeft) : T("Опасность! Слизь переваривает союзников.", "Danger! Allies are being digested."));
+            if (s.Paused) rows.Add(T("Закрытие ран без регенерации. Выпустите союзников!", "Wounds seal without healing. Release allies!"));
+        }
         if (Symbiont.Resource(p) is { } sym)
         {
             rows.Add(T("Биомасса симбионта", "Symbiont biomass") + $"   {sym.Value:0.##} / {sym.Max:0.##}");
@@ -91,16 +96,24 @@ public sealed class DigesterTab : ITab
         if (held.gross > held.charged)
             rows.Add(T("Льгота симбионта", "Symbiont allowance") + $"  −{held.gross - held.charged:0.##} kg  ·  " +
                 T("Фактическая масса", "Actual load") + $"  {kg + held.gross - held.charged:0.##} kg");
-        foreach (var t in bodies) rows.Add($"• {t.LabelCap}   ·   {t.GetStatValue(StatDefOf.Mass):0.##} kg");
+        foreach (var t in bodies)
+        {
+            string status = Bodies.Protected(p, t) ? T("Под защитой", "Sheltered") :
+                t is Pawn ? (s?.Paused == true ? T("Добыча, пауза", "Prey, paused") : T("Добыча", "Prey")) : "";
+            if (Bodies.PassengerPawn(t) is { } passenger && s?.blockedLandings.Contains(passenger.thingIDNumber) == true)
+                status = T("Нет места для высадки", "No room to release");
+            rows.Add($"• {t.LabelCap}   ·   {t.GetStatValue(StatDefOf.Mass):0.##} kg" + (status.Length > 0 ? $"   ·   {status}" : ""));
+        }
         if (s != null)
         {
             var next = s.Next;
             float remainingLoad = (s?.Mass ?? 0) + held.gross;
-            float wait = 0;
+            float wait = s.ShelterLeft / 2500f;
             float crystalHours = s.tenebriteHours;
             float hourly = (f?.FoodFallPerTick ?? 0) * 2500;
             var forecast = g == null || f == null ? default :
                 new Metabolism.Forecast(g.Value * 6, f.CurLevel, SlimePatches.Goal(g) * 6, max * 6, f.MaxLevel);
+            if (wait > 0 && g != null && f != null) forecast.Step(wait * hourly, 0);
             int header = rows.Count;
             bool blocked = false;
             if (next != null)
@@ -117,7 +130,7 @@ public sealed class DigesterTab : ITab
                     rows.Add("• " + label + T(" · ожидает возврата", " · pending return"));
                     continue;
                 }
-                string prefix = (b == next ? "▶ " : "• ") + (b.Danger ? "⚠ " : "");
+                string prefix = (b == next && !s.Paused ? "▶ " : "• ") + (b.Danger ? "⚠ " : "");
                 rows.Add(prefix + label + "   " + (b == next ? b.UnitProgress.ToString("P0") : "") + Hazards.Timer(b.Item));
                 if (b.Item is { } item && Processor.HasPreview(item))
                     foreach (string line in Processor.Preview(p, item, b.Condition)) rows.Add("    " + line);

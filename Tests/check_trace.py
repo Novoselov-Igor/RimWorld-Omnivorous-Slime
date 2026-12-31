@@ -27,6 +27,18 @@ def analyze(paths):
                 if kind == "store" and row.get("originalStack") != row.get("runtimeStack"):
                     stacks.add((row.get("item", "").split("#")[0], row.get("originalStack", "?"),
                                 row.get("runtimeStack", "?")))
+                if kind == "sheltered" and "until" in row:
+                    try:
+                        if int(row["until"]) - int(row["t"]) > 12500:
+                            warnings.append(f"{tag} shelter exceeds five hours")
+                    except (KeyError, ValueError):
+                        warnings.append(f"{tag} invalid shelter deadline")
+                if kind == "shelter_clock":
+                    try:
+                        if int(row["left"]) != max(0, int(row["until"]) - int(row["t"])):
+                            warnings.append(f"{tag} incorrect shelter clock")
+                    except (KeyError, ValueError):
+                        warnings.append(f"{tag} incomplete shelter clock")
                 if kind == "attach" and (row.get("free") == "True" or row.get("mud") == "True"
                                          or row.get("source") == "None"):
                     if row.get("materials") != "0" or row.get("free") != "True" or row.get("kgPerHP") != "0":

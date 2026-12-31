@@ -139,7 +139,7 @@ internal static class TraceLog
             var held = Bodies.Measure(p);
             FlushPending(p);
             float goal = g == null ? 0 : SlimePatches.Goal(g);
-            Event(reason, p, $"size={p.BodySize:R} kg={s?.Mass ?? 0:0.####} bodies={held.charged:0.####} grossBodies={held.gross:0.####} capacity={Capacity(p):0.####} bm={g?.Value * 6:R} goal={goal * 6:R} food={food?.CurLevel:R} stomach={food?.MaxLevel:R} queue={s?.Queue.Count ?? 0} next={Id(b?.Item)} part={b?.Current.Name} count={b?.Count} progress={b?.Progress:0.####} hp={b?.Item?.HitPoints} phase={b?.Phase} paidFraction={b?.Released:0.######} remaining={b?.RemainingYield:0.######}");
+            Event(reason, p, $"size={p.BodySize:R} kg={s?.Mass ?? 0:0.####} bodies={held.charged:0.####} grossBodies={held.gross:0.####} capacity={Capacity(p):0.####} bm={g?.Value * 6:R} goal={goal * 6:R} food={food?.CurLevel:R} stomach={food?.MaxLevel:R} queue={s?.Queue.Count ?? 0} shelterTicks={s?.ShelterLeft ?? 0} next={Id(b?.Item)} part={b?.Current.Name} count={b?.Count} progress={b?.Progress:0.####} hp={b?.Item?.HitPoints} phase={b?.Phase} paidFraction={b?.Released:0.######} remaining={b?.RemainingYield:0.######}");
         }
         catch (Exception e) { Error("snapshot", e); }
     }
@@ -152,7 +152,11 @@ internal static class TraceLog
             if (Active(p) || SlimePatches.Reserve(p) != null)
             {
                 State(p, "snapshot");
-                if (Get(p) is { } s) foreach (var b in s.Queue.Take(100)) Item(p, b, "queued");
+                if (Get(p) is not { } s) continue;
+                foreach (var b in s.Queue.Take(100)) Item(p, b, "queued");
+                foreach (var t in Bodies.List(p))
+                    if (Bodies.PassengerPawn(t) is { } v)
+                        Event("occupant", p, $"target={Id(v)} corpse={t is Corpse} protected={Bodies.Protected(p, t)} blocked={s.blockedLandings.Contains(v.thingIDNumber)}");
             }
     }
 

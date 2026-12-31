@@ -86,7 +86,7 @@ internal static partial class Symbiont
             float hp = p.health.hediffSet.GetPartHealth(organ);
             bool release = diff > 2 && HolderAge(p) >= 180;
             float hit = release ? hp - 1 : Math.Min(hp - 1, (Level(b) - Level(a)) * .2f * delta / 60);
-            if (release) Bodies.Inside(p)?.TryDrop(v, p.Position, p.Map, ThingPlaceMode.Near, out _);
+            if (release) Bodies.Drop(p, v, "resistance");
             if (hit > 0) p.TakeDamage(new DamageInfo(DamageDefOf.Crush, hit, 999, -1, v, organ));
         }
         catch (Exception e) { Log.WarningOnce("[Omnivorous Slime] Resistance: " + e.Message, 713982); }
@@ -96,7 +96,7 @@ internal static partial class Symbiont
     static void Death(Pawn __instance, DamageInfo? __0)
     {
         if (!installed || __instance.Dead || __instance.ParentHolder is not Hediff h ||
-            !Active(h.pawn) || h != Bodies.Holder(h.pawn) || __0?.Instigator != h.pawn) return;
+            !Active(h.pawn) || h != Bodies.Holder(h.pawn) || Get(h.pawn)?.Paused == true || __0?.Instigator != h.pawn) return;
         try
         {
             var v = __instance;

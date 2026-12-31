@@ -276,7 +276,7 @@ public sealed class Dissolve : JobDriver
             var b = (Building)TargetThingA;
             if (!Active(pawn) || !Corrosion.Allowed(pawn, b) || PipeTank.Occupied(b)) { EndJobWith(JobCondition.Incompletable); return; }
             var d = Corrosion.Of(b); d.eater = pawn;
-            if (Get(pawn)?.Next?.M.Food == true) return;
+            if (Get(pawn) is { Paused: true } or { Next.M.Food: true }) return;
             work += Corrosion.Speed(b.def, pawn.BodySize) / 2500f;
             if (work < 1) return;
             parts ??= Corrosion.Parts(b, pawn, true);

@@ -2,4 +2,5 @@
   <OS_Swallow.reportString>поглощает TargetA.</OS_Swallow.reportString>
   <OS_Dissolve.reportString>разъедает TargetA.</OS_Dissolve.reportString>
   <OS_Siphon.reportString>поглощает содержимое TargetA.</OS_Siphon.reportString>
+  <OS_Shelter.reportString>берёт под защиту TargetA.</OS_Shelter.reportString>
 </LanguageData>
