@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Xml.Linq;
 using OmnivorousSlime;
+using Source = OmnivorousSlime.Rules.BuildingSource;
 
 static void Require(bool ok, string description)
 {
@@ -136,6 +137,20 @@ Require(!Rules.SwarmWall("Wall") && !Rules.SwarmWall("BD_PisoDeBarro"), "Regular
 Equal(195 / Rules.DissolveRate(true, 1), .65f);
 Equal(195 / Rules.DissolveRate(true, 4), .1625f);
 Equal(195 / Rules.DissolveRate(false, 1), 1.3f);
+
+Source Origin(bool free = false, bool paid = false, bool recipe = false, bool hp = true, bool buildable = false,
+    bool owned = false, bool temporary = false, bool natural = false, bool generated = false) =>
+    Rules.SourceOf(free, paid, recipe, hp, buildable, owned, temporary, natural, generated);
+Require(Origin(hp: false, buildable: true, generated: true) == Source.None, "Graves and crafting spots");
+Require(Origin(buildable: true, natural: true, generated: true) == Source.None, "Free mineable walls");
+Require(Origin(free: true, recipe: true) == Source.None, "Empty frame overrides recipe");
+Require(Origin(paid: true, buildable: true) == Source.Frame, "Frame supplies the actual materials");
+Require(Origin(owned: true, recipe: true) == Source.Recipe, "Existing paid wall");
+Require(Origin(natural: true) == Source.Rock, "Natural ore deposit");
+Require(Origin(generated: true) == Source.Ruin, "Permanent ruin");
+Require(Origin(temporary: true, generated: true) == Source.None &&
+    Origin(owned: true, generated: true) == Source.None && Origin() == Source.None, "No invented salvage");
+Console.WriteLine("OK: free structures, paid frames, mining and map ruins");
 
 var voracious = BodyShare.Plan(6, 1, 1.495f, 80, 150);
 Equal(voracious.Offered, 119.6f);

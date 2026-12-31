@@ -27,9 +27,12 @@ def analyze(paths):
                 if kind == "store" and row.get("originalStack") != row.get("runtimeStack"):
                     stacks.add((row.get("item", "").split("#")[0], row.get("originalStack", "?"),
                                 row.get("runtimeStack", "?")))
-                if kind == "attach" and row.get("mud") == "True":
+                if kind == "attach" and (row.get("free") == "True" or row.get("mud") == "True"
+                                         or row.get("source") == "None"):
                     if row.get("materials") != "0" or row.get("free") != "True" or row.get("kgPerHP") != "0":
-                        warnings.append(f"{tag} mud wall has material yield")
+                        warnings.append(f"{tag} free building has material yield")
+                    else:
+                        stats["free_buildings"] += 1
                 if kind == "body_split":
                     try:
                         fraction, total, offer, before, after, accepted, slime = (float(row[k]) for k in

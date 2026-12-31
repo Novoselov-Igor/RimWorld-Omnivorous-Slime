@@ -159,6 +159,8 @@ internal static class Controls
             return T("Проверьте содержимое постройки", "Check the contents first");
         if (t.questTags?.Count > 0 || !t.def.destroyable || t is not Corpse and not MinifiedThing &&
             Bodies.HasCargo(t)) return T("Защищённый объект", "Protected object");
+        if (t is Building && !t.def.useHitPoints)
+            return T("У постройки нет прочности. Разъесть её нельзя.", "This structure has no hit points to dissolve.");
         if (t is Building b && !Corrosion.Allowed(p, b)) return T("Нельзя разъесть", "Cannot dissolve");
         if (t is Building tank && PipeTank.Occupied(tank))
         {
@@ -267,7 +269,7 @@ public sealed class SwallowProvider : FloatMenuOptionProvider
     protected override FloatMenuOption GetSingleOptionFor(Thing t, FloatMenuContext context)
     {
         var p = context.FirstSelectedPawn;
-        if (!Active(p) || !(Controls.Item(t) || t is Building && p.genes.HasActiveGene(OS_Corrosion))) return null;
+        if (!Active(p) || !(Controls.Item(t) || t is Building && t.def.useHitPoints && p.genes.HasActiveGene(OS_Corrosion))) return null;
         var reason = Controls.Blocked(p, t);
         string action = t switch
         {

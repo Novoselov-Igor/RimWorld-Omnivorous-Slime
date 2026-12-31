@@ -81,8 +81,8 @@ internal static class Corrosion
     {
         if (!raw && Eaten(__instance) is > 0 and var f) __result = Rules.Limit(__result, f);
     }
-    static bool Attached(Building b) => records.TryGetValue(b, out var d) && d.eater?.CurJob?.def == OS_Dissolve &&
-        d.eater.CurJob.targetA.Thing == b;
+    static bool Attached(Building b) => records.TryGetValue(b, out var d) && d.eater?.CurJob is { } job &&
+        OS_Dissolve != null && job.def == OS_Dissolve && job.targetA.Thing == b;
     static void Clamp(Thing __instance, ref int __0)
     {
         if (__instance is not Building b || __0 <= b.HitPoints || !records.TryGetValue(b, out var d)) return;
@@ -164,35 +164,52 @@ internal static class Corrosion
         else b.Destroy(DestroyMode.Vanish);
     }
 
+    internal static Rules.BuildingSource Source(Building b)
+    {
+        var d = b.def;
+        var record = Of(b);
+        bool recipe = (b.Stuff != null && d.CostStuffCount > 0) ||
+            d.CostList?.Any(x => x.thingDef != null && x.count > 0) == true;
+        return Rules.SourceOf(free: record.free || Mud(d), paid: record.paid != null, recipe: recipe,
+            hasHP: d.useHitPoints, buildable: d.BuildableByPlayer, owned: b.Faction?.IsPlayer == true,
+            temporary: d.comps?.Any(x => x is CompProperties_DestroyAfterDelay) == true,
+            natural: b is Mineable || d.building?.isNaturalRock == true || d.building?.isResourceRock == true,
+            generated: record.generated);
+    }
+
     internal static List<Material> Parts(Building b, Pawn p, bool full = false)
     {
         var d = b.def;
         var result = new List<Material>();
         var damage = Of(b);
-        if (damage.free || Mud(d)) return result;
+        var source = Source(b);
+        if (source == Rules.BuildingSource.None) return result;
         void Add(ThingDef m, float n)
         {
             if (m == null || n <= 0) return;
             result.Add(Material.From(m, Math.Max(0, m.BaseMass), p).Scale(n * (full ? 1 : 1 - damage.fraction)));
         }
-        if (damage.paid != null)
+        if (source == Rules.BuildingSource.Frame)
         {
             foreach (var pair in damage.paid)
                 Add(DefDatabase<ThingDef>.GetNamedSilentFail(pair.Key), pair.Value);
             return result;
         }
-        if (b.Stuff != null) Add(b.Stuff, d.CostStuffCount / Math.Max(.001f, b.Stuff.VolumePerUnit));
-        if (d.CostList != null) foreach (var x in d.CostList) Add(x.thingDef, x.count);
-        if (result.Count == 0 && d.building?.mineableThing is { } rock)
+        if (source == Rules.BuildingSource.Recipe)
         {
+            if (b.Stuff != null) Add(b.Stuff, d.CostStuffCount / Math.Max(.001f, b.Stuff.VolumePerUnit));
+            if (d.CostList != null) foreach (var x in d.CostList) Add(x.thingDef, x.count);
+            return result;
+        }
+        if (source == Rules.BuildingSource.Rock)
+        {
+            if (d.building?.mineableThing is not { } rock) return result;
             float n = d.building.mineableDropChance * Math.Max(1, d.building.mineableYield);
             if (rock.butcherProducts?.Count > 0) foreach (var x in rock.butcherProducts) Add(x.thingDef, n * x.count);
             else Add(rock, n);
+            return result;
         }
-        // The fallback belongs only to permanent map ruins, not to an
-        // unsupported cost-free object, a buildable prop or a starting item.
-        if (result.Count > 0 || !damage.generated || d.BuildableByPlayer || b.Faction?.IsPlayer == true ||
-            d.comps?.Any(x => x is CompProperties_DestroyAfterDelay) == true) return result;
+        // Only a permanent map ruin can reach this fallback.
         if (d.killedLeavings != null)
             foreach (var x in d.killedLeavings)
             {
@@ -219,8 +236,8 @@ internal static class Corrosion
             "Swarm mud wall. Dissolves twice as fast, no biomass or bonuses.") +
             (MudComp(b) == null ? "" : T("\nУкрытие временное. Липкая грязь может обездвижить слизь.",
                 "\nTemporary cover. Clinging mud can immobilize the slime.")) :
-            parts.Count == 0 ? T("Нет подтверждённых материалов. Биомассы не будет.",
-            "No verified materials. This structure yields no biomass.") :
+            parts.Count == 0 ? T("Только разрушение. Без биомассы и бонусов материалов.",
+            "Destruction only. No biomass or material bonuses.") :
             string.Join(", ", parts.OrderBy(x => x.Priority).Select(x =>
                 $"{DefDatabase<ThingDef>.GetNamedSilentFail(x.Name)?.label ?? x.Name} {x.Weight * ratio:0.##} kg"));
         return b.LabelCap + "\n" + info + $"   ·   +{parts.Sum(x => x.Nutrition) * ratio:0.###} BM" +
@@ -268,7 +285,7 @@ public sealed class Dissolve : JobDriver
             float kg = parts.Sum(m => m.Weight) / full;
             if (kg > 0) hp = Rules.Fit(Capacity(pawn) - Load(pawn), kg, hp);
             if (hp <= 0) { work = 1; return; }
-            if (!started) TraceLog.Event("attach", pawn, $"target={TraceLog.Id(b)} hp={b.HitPoints} full={full} materials={parts.Count} kgPerHP={kg:R} free={d.free || Corrosion.Mud(b.def)} mud={Corrosion.Mud(b.def)} generated={d.generated}");
+            if (!started) TraceLog.Event("attach", pawn, $"target={TraceLog.Id(b)} hp={b.HitPoints} full={full} materials={parts.Count} kgPerHP={kg:R} free={parts.Count == 0} source={Corrosion.Source(b)} mud={Corrosion.Mud(b.def)} generated={d.generated}");
             if (!started && Corrosion.Penalty(b)) b.Faction.TryAffectGoodwillWith(Faction.OfPlayer, -10);
             started = true;
             work -= hp;

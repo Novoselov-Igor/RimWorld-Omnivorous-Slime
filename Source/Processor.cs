@@ -301,7 +301,7 @@ public sealed partial class Processor : Hediff, IThingHolder
             finally { Controls.Finishing = null; }
             return;
         }
-        if (!m.Food)
+        if (!m.Food && m.Kind != "NoYield")
         {
             Credit(payout);
             var parts = m.Parts;

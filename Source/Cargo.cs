@@ -19,8 +19,18 @@ public sealed partial class Processor
                 continue;
             }
             b.Item = item;
-            if (b.Initial < 0 && b.M.Parts == null && !b.ReturnOnly && item is MinifiedThing { InnerThing: Building building })
-                b.M = b.M with { Nutrition = Corrosion.Parts(building, pawn, true).Sum(x => x.Nutrition) };
+            if (!b.ReturnOnly && item is MinifiedThing { InnerThing: Building building })
+            {
+                if (Corrosion.Source(building) == Rules.BuildingSource.None)
+                {
+                    // Older queues may have credited a free prop as ore.
+                    // Preserve the actual object, wear and occupied mass.
+                    b.M = Material.InertBuilding(building.def.defName, b.M.Weight);
+                    b.Phase = 0;
+                }
+                else if (b.Initial < 0 && b.M.Parts == null && b.M.Kind != "NoYield")
+                    b.M = b.M with { Nutrition = Corrosion.Parts(building, pawn, true).Sum(x => x.Nutrition) };
+            }
         }
         foreach (var item in Contents)
             if (!cargo.Matched(item)) HoldForReturn(item);

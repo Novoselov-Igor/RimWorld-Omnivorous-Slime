@@ -6,6 +6,19 @@ internal static class Rules
         name is "BD_ParedeDeBarro" or "BD_BarroBaixo" or "BD_BarroBaixoDuro" or "BD_BarroAlto";
     internal static float DissolveRate(bool mud, float size) => (mud ? 300 : 150) * Math.Max(.01f, size);
 
+    // A drop table alone does not establish that the builder paid for anything.
+    internal enum BuildingSource { None, Frame, Recipe, Rock, Ruin }
+    internal static BuildingSource SourceOf(bool free, bool paid, bool recipe, bool hasHP,
+        bool buildable, bool owned, bool temporary, bool natural, bool generated)
+    {
+        if (free) return BuildingSource.None;
+        if (paid) return BuildingSource.Frame;
+        if (recipe) return BuildingSource.Recipe;
+        if (!hasHP || buildable || owned || temporary) return BuildingSource.None;
+        if (natural) return BuildingSource.Rock;
+        return generated ? BuildingSource.Ruin : BuildingSource.None;
+    }
+
     // Fractions of the yield of one undamaged unit. Round only the visible HP.
     internal static float Available(int hp, int max, float ceiling) =>
         Math.Clamp(Math.Min(hp / (float)Math.Max(1, max), ceiling), 0, 1);

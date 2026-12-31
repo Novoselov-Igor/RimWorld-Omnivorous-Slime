@@ -53,7 +53,7 @@ internal record struct Material(string Name, string Kind, float Weight, float Nu
         return new(name, kind, mass, value, time, k, multi ? .75f : 1, precious ? m.BaseMarketValue : 0, special > 0);
     }
 
-    internal static bool Meal(Thing t) => t is not Corpse && t.def.ingestible != null && t.IngestibleNow &&
+    internal static bool Meal(Thing t) => t is not (Corpse or MinifiedThing or Building) && t.def.ingestible != null && t.IngestibleNow &&
         (t.def.IsDrug || t.def.ingestible.foodType != FoodTypeFlags.None);
     internal static Material For(Thing t, Pawn p)
     {
@@ -72,7 +72,7 @@ internal record struct Material(string Name, string Kind, float Weight, float Nu
             var parts = Corrosion.Parts(b, p, true);
             float remaining = 1 - Corrosion.Of(b).fraction;
             if (parts.Count > 0 && remaining > 0) return Combine(b.def.defName, parts, remaining);
-            return new(b.def.defName, "Unknown", Math.Max(.01f, kg), 0, .1f, 1, 1, 0);
+            return InertBuilding(b.def.defName, kg);
         }
         if (t.def.defName == "ChunkSlagSteel" && t.def.smeltProducts?.FirstOrDefault() is { } melt)
             return From(melt.thingDef, melt.thingDef.BaseMass, p).Scale(melt.count);
@@ -117,6 +117,9 @@ internal record struct Material(string Name, string Kind, float Weight, float Nu
         }
         return From(d, kg, p, t.Stuff);
     }
+
+    internal static Material InertBuilding(string name, float kg) =>
+        new(name, "NoYield", Math.Max(.01f, kg), 0, .1f, 1, 0, 0);
 
     internal static Material Combine(string name, IEnumerable<Material> parts, float remaining)
     {
