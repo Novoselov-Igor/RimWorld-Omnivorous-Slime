@@ -199,6 +199,7 @@ internal static class Corrosion
         return b.LabelCap + "\n" + info + $"   ·   +{parts.Sum(x => x.Nutrition) * ratio:0.###} BM" +
           T("\nРазъедание без пауз ≈ ", "\nDissolving without pauses ≈ ") + $"{b.HitPoints / (150 * size):0.##} h" +
           (kg == 0 ? "" : T("\nПереваривание материалов ≈ ", "\nMaterial digestion ≈ ") + $"{work * rate:0.##} h") +
+          (parts.Any(x => x.Tenebrite) ? Tenebrite.Warning(p, parts.Sum(x => x.TenebriteWork) * ratio, GrossLoad(p) + .5f * kg) : "") +
           (Penalty(b) ? $"\n{b.Faction.Name}  −10" : "") +
           T("\nМаксимальная прочность снизится навсегда. Возможен обвал крыши. Досрочный отрыв стоит 0,3 биомассы.",
             "\nMaximum HP loss is permanent. Roofs may collapse. Detaching costs 0.3 biomass.");
@@ -229,7 +230,7 @@ public sealed class Dissolve : JobDriver
         toil.tickAction = () =>
         {
             var b = (Building)TargetThingA;
-            if (!Active(pawn) || !Corrosion.Allowed(pawn, b)) { EndJobWith(JobCondition.Incompletable); return; }
+            if (!Active(pawn) || !Corrosion.Allowed(pawn, b) || PipeTank.Occupied(b)) { EndJobWith(JobCondition.Incompletable); return; }
             var d = Corrosion.Of(b); d.eater = pawn;
             if (Get(pawn)?.Next?.M.Food == true) return;
             work += 150 * pawn.BodySize / 2500f;

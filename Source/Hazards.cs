@@ -42,7 +42,7 @@ internal static class Hazards
             h.Patch(AccessTools.Method(typeof(Thing), "CanStackWith"), postfix: new HarmonyMethod(typeof(Hazards), nameof(Merge)));
             h.Patch(AccessTools.Method(typeof(Thing), "ExposeData"), postfix: new HarmonyMethod(typeof(Wear), nameof(Wear.Save)));
             var type = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "BeyondOurReach")?.GetType("BeyondOurReach.TenebralPsychosis");
-            if (type != null) h.Patch(AccessTools.Method(type, "UpdatePawn"), prefix: new HarmonyMethod(typeof(Hazards), nameof(Exposure)));
+            Tenebrite.Install(h, type);
         }
         catch (Exception e) { Log.Warning("[Omnivorous Slime] Danger integration: " + e); }
     }
@@ -66,14 +66,6 @@ internal static class Hazards
         if (!Armed(t)) return "";
         int ticks = Remaining(t);
         return $"   ⚠ {Math.Max(0, ticks) / 60f:0.0} s";
-    }
-    internal static void Expose(Pawn p, float hours) { if (Get(p) is { } s) s.tenebriteHours += hours; }
-    static void Exposure(Pawn __0, float __1, ref float __2)
-    {
-        if (__1 <= 0 || Get(__0) is not { tenebriteHours: > 0 } s) return;
-        float hours = Math.Min(s.tenebriteHours, __1 * 24);
-        s.tenebriteHours -= hours;
-        __2 = Math.Max(__2, Math.Min(3, __2 + 3 * hours / (__1 * 24)));
     }
     internal static void Trigger(Processor s)
     {

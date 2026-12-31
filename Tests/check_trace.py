@@ -27,6 +27,29 @@ def analyze(paths):
                 if kind == "store" and row.get("originalStack") != row.get("runtimeStack"):
                     stacks.add((row.get("item", "").split("#")[0], row.get("originalStack", "?"),
                                 row.get("runtimeStack", "?")))
+                if kind == "tank_draw":
+                    try:
+                        before, cost, after = (float(row[k]) for k in ("before", "cost", "after"))
+                        count = int(row["count"])
+                        if (row["ok"] != "True" or count < 1 or cost <= 0 or after < 0 or before <= after
+                                or not math.isclose(before, cost + after, abs_tol=.00001, rel_tol=1e-7)):
+                            warnings.append(f"{tag} invalid tank transfer")
+                        else:
+                            stats["tank_items"] += count
+                    except (KeyError, ValueError):
+                        warnings.append(f"{tag} incomplete tank transfer")
+                if kind == "tenebrite":
+                    try:
+                        days, hours, ambient, total, cap = (float(row[k]) for k in
+                            ("days", "activeHours", "ambient", "combined", "cap"))
+                        fraction = hours / (24 * days)
+                        expected = ambient + min(3, max(0, cap - ambient)) * fraction
+                        if not 0 <= fraction <= 1.00001 or not math.isclose(total, expected, abs_tol=.00001):
+                            warnings.append(f"{tag} invalid tenebrite exposure")
+                        else:
+                            stats["exposure_hours"] += hours
+                    except (KeyError, ValueError, ZeroDivisionError):
+                        warnings.append(f"{tag} incomplete tenebrite exposure")
                 if kind != "exchange":
                     continue
                 try:

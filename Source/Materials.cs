@@ -8,7 +8,10 @@ internal record struct Material(string Name, string Kind, float Weight, float Nu
     internal bool Food => Kind == "Food";
     internal int Priority => Food ? 0 : Organic ? 1 : 2;
     internal Material[] Parts { get; init; }
-    internal bool Tenebrite => Name == "BOR_Tenebrite" || Parts?.Any(x => x.Name == "BOR_Tenebrite") == true;
+    internal bool Tenebrite => Name == TenebriteRules.Crystal || Parts?.Any(x => x.Name == TenebriteRules.Crystal) == true;
+    internal float Share => Parts == null ? 1 : Weight / Math.Max(.000001f, Parts.Sum(x => x.Weight));
+    internal float TenebriteWork => Parts == null ? (Tenebrite ? Hours : 0) :
+        Parts.Where(x => x.Name == TenebriteRules.Crystal).Sum(x => x.Hours) * Share;
     internal static int Stack(ThingDef d) => StackLimits.Resolve(d.defName, d.stackLimit);
     internal static Material From(ThingDef d, float kg, Pawn p, ThingDef stuff = null)
     {
@@ -31,7 +34,7 @@ internal record struct Material(string Name, string Kind, float Weight, float Nu
         float Factor(string stat, float fallback = 1) => s?.statFactors?.FirstOrDefault(x => x.stat.defName == stat)?.value ?? fallback;
         float k = Math.Clamp(MathF.Sqrt(Math.Max(0, Factor("MaxHitPoints"))), .75f, 2);
         int stack = Stack(d);
-        float mass = kg < .1f ? Rules.Weight(kg, stack) : kg;
+        float mass = Rules.UnitMass(kg, stack);
         var value = Rules.Yield(kg, stack, kind is "Woody" or "Fabric" or "Leathery" or "Organic");
         if (kind == "Woody" && kg >= .1f) value *= Swarm.Wood(p);
         float special = name switch
@@ -81,7 +84,8 @@ internal record struct Material(string Name, string Kind, float Weight, float Nu
 
         var d = t.def;
         if (kg >= .1f && d.stuffProps == null && !d.IsDrug && t.TryGetComp<CompExplosive>() == null &&
-            d.CostList is { Count: > 0 } costs && (costs.Count > 1 || t.Stuff != null))
+            d.CostList is { Count: > 0 } costs && (costs.Count > 1 || t.Stuff != null ||
+            costs[0].thingDef?.defName == TenebriteRules.Crystal))
         {
             var parts = new List<Material>();
             void Add(ThingDef material, float count)
@@ -93,8 +97,23 @@ internal record struct Material(string Name, string Kind, float Weight, float Nu
             foreach (var cost in costs) Add(cost.thingDef, cost.count);
             float total = parts.Sum(x => x.Weight);
             // Ingredient ratios estimate composition, not the weight of the consumed recipe.
-            if (parts.Count > 1 && total > 0)
-                return Combine(d.defName, parts.Select(x => x.Scale(kg / total)), 1);
+            if (total > 0 && (parts.Count > 1 || parts[0].Tenebrite))
+            {
+                float factor = kg / total;
+                // A heavy finished item cannot contain more crystals than
+                // its recipe. Keep its full load even when the dose is capped.
+                return Combine(d.defName, parts.Select(x => x.Tenebrite && factor > 1
+                    ? x with { Weight = x.Weight * factor } : x.Scale(factor)), 1);
+            }
+        }
+        // A single-stuff product is not necessarily one crystal. Match the
+        // quantity in the finished mass, capped by any known recipe cost.
+        if (t.Stuff is { defName: TenebriteRules.Crystal } crystal && crystal.BaseMass > 0)
+        {
+            float units = kg / crystal.BaseMass;
+            if (d.CostStuffCount > 0) units = Math.Min(units, d.CostStuffCount / Math.Max(.001f, crystal.VolumePerUnit));
+            if (units > 0)
+                return From(crystal, crystal.BaseMass, p).Scale(units) with { Weight = kg };
         }
         return From(d, kg, p, t.Stuff);
     }
@@ -119,7 +138,18 @@ internal sealed class Batch : IExposable
     internal int Phase;
     internal Material Current => M.Parts == null ? M : M.Parts[Phase];
     internal bool MoreParts => M.Parts != null && Phase + 1 < M.Parts.Length;
-    internal float WorkingShare => M.Parts == null ? 1 : M.Weight / Math.Max(.000001f, M.Parts.Sum(x => x.Weight));
+    internal float WorkingShare => M.Share;
+    internal float RemainingTenebriteWork
+    {
+        get
+        {
+            if (!M.Tenebrite) return 0;
+            float work = Current.TenebriteWork * Math.Max(0, 1 - Progress);
+            if (M.Parts != null)
+                for (int i = Phase + 1; i < M.Parts.Length; i++) work += M.Parts[i].TenebriteWork;
+            return work * WorkingShare + M.TenebriteWork * (Count - 1);
+        }
+    }
     internal float UnitProgress
     {
         get

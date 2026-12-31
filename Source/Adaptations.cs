@@ -192,6 +192,14 @@ public sealed partial class Processor
             Add("Waste", waste);
         }
         Add("Value", m.Price * m.Benefit);
+        if (m.Name == TenebriteRules.Crystal)
+        {
+            // Keep each portion's original age and cap only the current sum.
+            float units = m.Hours / TenebriteRules.HoursPerUnit;
+            Add("Tenebrite", units);
+            TraceLog.Event("crystal_digested", pawn, $"units={units:R} kg={m.Weight:R}");
+            return;
+        }
         switch (m.Kind)
         {
             case "Woody": Add("ArmorRating_Blunt", .02f * effect); break;
@@ -201,16 +209,17 @@ public sealed partial class Processor
             case "Fabric": Add("ComfyTemperatureMin", -2 * effect); break;
         }
         if (!m.Special || m.Name == "BOR_Neutronium") return;
-        float power = m.Hours / (m.Name switch { "BOR_Tenebrite" => 192, "BOR_QuasarAlloy" => 96, "BOR_Sunweave" => 24, _ => 48 });
+        float power = m.Hours / (m.Name switch { "BOR_QuasarAlloy" => 96, "BOR_Sunweave" => 24, _ => 48 });
         Add("ArmorRating_Heat", .1f * power);
         Add("ComfyTemperatureMax", 5 * power);
         if (m.Name != "BOR_Sunsteel") Add("ComfyTemperatureMin", -5 * power);
         if (m.Name == "BOR_Sunsteel") Add("ConstructionSpeed", .2f * power);
         if (m.Name != "BOR_QuasarAlloyWeave") Add("ArmorRating_Sharp", .1f * power);
-        if (m.Name is "BOR_QuasarAlloy" or "BOR_Tenebrite" or "BOR_QuasarAlloyWeave") Add("ArmorRating_Blunt", .1f * power);
-        if (m.Name is "BOR_QuasarAlloy" or "BOR_Tenebrite") { Add("WorkSpeedGlobal", .15f * power); Add("MeleeHitChance", .1f * power); }
-        if (m.Name == "BOR_Tenebrite") Add("ResearchSpeed", .25f * power);
+        if (m.Name is "BOR_QuasarAlloy" or "BOR_QuasarAlloyWeave") Add("ArmorRating_Blunt", .1f * power);
+        if (m.Name == "BOR_QuasarAlloy") { Add("WorkSpeedGlobal", .15f * power); Add("MeleeHitChance", .1f * power); }
     }
+    private float CrystalUnits(int now) => residues.Where(r => r.key == "Tenebrite").Sum(r => r.amount * Rules.Fade(now - r.birth));
+
     private void UpdateStats(int delta)
     {
         int now = Find.TickManager.TicksGame;
@@ -227,13 +236,17 @@ public sealed partial class Processor
         Stat("MoveSpeed", (1 - load) * (1 - Math.Min(.1f, .04f * waste)), true);
         dirt += waste * delta / 10000f;
         if (dirt >= 1 && pawn.Spawned) { FilthMaker.TryMakeFilth(pawn.Position, pawn.Map, ThingDefOf.Filth_Dirt); dirt -= 1; }
+        float tenebrite = TenebriteRules.Strength(Read("Tenebrite"));
         foreach (string stat in new[] { "ArmorRating_Sharp", "ArmorRating_Blunt", "ArmorRating_Heat" })
-            Stat(stat, Math.Min(.1f, Read(stat)));
+            Stat(stat, Math.Min(.1f, Read(stat) + .1f * tenebrite));
         int[] thermal = { 0, 3, 6, 10 };
-        Stat("ComfyTemperatureMin", Math.Max(-5, Read("ComfyTemperatureMin")) - thermal[Rank("Cold")]);
-        Stat("ComfyTemperatureMax", Math.Min(5, Read("ComfyTemperatureMax")) + thermal[Rank("Heat")]);
-        foreach (string key in new[] { "ConstructionSpeed", "WorkSpeedGlobal", "MeleeHitChance", "ResearchSpeed" })
-            Stat(key, 1 + Math.Min(.25f, Read(key)), true);
+        Stat("ComfyTemperatureMin", Math.Max(-5, Read("ComfyTemperatureMin") - 5 * tenebrite) - thermal[Rank("Cold")]);
+        Stat("ComfyTemperatureMax", Math.Min(5, Read("ComfyTemperatureMax") + 5 * tenebrite) + thermal[Rank("Heat")]);
+        Stat("ConstructionSpeed", 1 + Math.Min(.25f, Read("ConstructionSpeed")), true);
+        Stat("MeleeHitChance", 1 + Math.Min(.25f, Read("MeleeHitChance")), true);
+        Stat("MeleeDamageFactor", 1 + .1f * tenebrite, true);
+        Stat("WorkSpeedGlobal", 1 + Math.Min(.25f, Read("WorkSpeedGlobal") + .1f * tenebrite), true);
+        Stat("ResearchSpeed", 1 + Math.Min(.25f, Read("ResearchSpeed") + .15f * tenebrite), true);
         float beauty = Math.Min(1, Read("Value") / 500f);
         Stat("SocialImpact", 1 + .15f * beauty, true);
         Stat("NegotiationAbility", 1 + .1f * beauty, true);
@@ -249,6 +262,9 @@ public sealed partial class Processor
     }
     internal IEnumerable<string> Details()
     {
+        float dose = CrystalUnits(Find.TickManager.TicksGame);
+        if (dose > 0) yield return T("Тенебрит", "Tenebrite") +
+            $"   {dose:0.##} / {TenebriteRules.FullDose}   ·   {TenebriteRules.Strength(dose):P0}";
         foreach (var item in memory) yield return $"{Local(item.Key)}   {item.Value}/6   ·   {Rank(item.Key)}/3";
         if (part != null) yield return $"{Local(part)}   {charge:0.0} kg";
         if (lost > 0 && !Study && (memory.Count > 0 || part != null)) yield return T("Распад через ", "Decay in ") + (72 - lost / 2500f).ToString("0.#") + T(" ч", " h");

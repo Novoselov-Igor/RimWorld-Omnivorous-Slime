@@ -11,6 +11,7 @@
     <Compile Include="../Source/BodyClaim.cs" Link="BodyClaim.cs"/>
     <Compile Include="../Source/Rules.cs" Link="Rules.cs"/>
     <Compile Include="../Source/StackLimits.cs" Link="StackLimits.cs"/>
+    <Compile Include="../Source/TenebriteRules.cs" Link="TenebriteRules.cs"/>
     <Compile Include="../Source/TraceFile.cs" Link="TraceFile.cs"/>
   </ItemGroup>
 </Project>

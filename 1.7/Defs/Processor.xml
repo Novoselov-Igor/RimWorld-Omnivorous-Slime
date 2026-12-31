@@ -14,6 +14,11 @@
     <reportString>swallowing TargetA.</reportString>
   </JobDef>
   <JobDef>
+    <defName>OS_Siphon</defName>
+    <driverClass>OmnivorousSlime.Swallow</driverClass>
+    <reportString>siphoning from TargetA.</reportString>
+  </JobDef>
+  <JobDef>
     <defName>OS_Dissolve</defName>
     <driverClass>OmnivorousSlime.Dissolve</driverClass>
     <reportString>dissolving TargetA.</reportString>

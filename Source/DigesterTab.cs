@@ -85,6 +85,7 @@ public sealed class DigesterTab : ITab
             var next = s.Next;
             float remainingLoad = (s?.Mass ?? 0) + held.gross;
             float wait = 0;
+            float crystalHours = s.tenebriteHours;
             float hourly = (f?.FoodFallPerTick ?? 0) * 2500;
             var forecast = g == null || f == null ? default :
                 new Metabolism.Forecast(g.Value * 6, f.CurLevel, SlimePatches.Goal(g) * 6, max * 6, f.MaxLevel);
@@ -115,12 +116,16 @@ public sealed class DigesterTab : ITab
                     rows.Add($"    {b.Phase + 1}/{b.M.Parts.Length}   ·   {material}   {b.Progress:P0}");
                 }
                 float hours = s.RemainingHours(b, remainingLoad, cap);
+                if (b.M.Tenebrite)
+                    crystalHours += TenebriteRules.ActiveHours(b.RemainingTenebriteWork, remainingLoad - .5f * b.Weight, cap, p.BodySize);
                 blocked |= Hazards.Armed(b.Item);
                 if (!blocked && g != null && f != null) forecast.Batch(hours * hourly, b.RemainingYield, b.Count);
                 wait += hours;
                 remainingLoad -= b.Weight;
                 rows.Add($"    {b.Weight:0.###} kg    +{b.RemainingYield:0.####} BM    ≈ {wait:0.##} " + T("ч до конца", "h to finish"));
             }
+            if (crystalHours > 0 && !blocked)
+                rows.Insert(header, Tenebrite.Forecast(p, crystalHours));
             if (next != null && !blocked && g != null && f != null)
             {
                 float meal = s.NextMealTicks() / 2500;
@@ -131,7 +136,7 @@ public sealed class DigesterTab : ITab
                     T("сытость ", "food ") + forecast.Food.ToString("0.###"));
                 summary.Add(T("Расход на голод ≈ ", "Hunger cost ≈ ") + forecast.Used.ToString("0.###") +
                     (forecast.Excess > .00001f ? T("  ·  потери ≈ ", "  ·  loss ≈ ") + forecast.Excess.ToString("0.####") : ""));
-                rows.InsertRange(header + 1, summary);
+                rows.InsertRange(header + (crystalHours > 0 ? 2 : 1), summary);
             }
             if (rows.Count == 0) rows.Add(T("Переработчик пуст.", "Digester empty."));
             rows.AddRange(s.Details());

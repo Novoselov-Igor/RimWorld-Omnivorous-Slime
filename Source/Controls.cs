@@ -154,12 +154,18 @@ internal static class Controls
         if (!Active(p) || p.Downed || !p.Spawned || t == null || !t.Spawned || p.Map != t.Map ||
             !p.health.capacities.CapableOf(DefDatabase<PawnCapacityDef>.GetNamed("Eating"))) return T("Недоступно", "Unavailable");
         if (t is MinifiedThing mini && (mini.InnerThing is not Building inner || !inner.def.destroyable ||
-            inner.questTags?.Count > 0 || (inner is IThingHolder owner && owner.GetDirectlyHeldThings()?.Count > 0) ||
+            inner.questTags?.Count > 0 || PipeTank.Occupied(inner) || (inner is IThingHolder owner && owner.GetDirectlyHeldThings()?.Count > 0) ||
             inner.AllComps?.OfType<IThingHolder>().Any(x => x.GetDirectlyHeldThings()?.Count > 0) == true))
             return T("Проверьте содержимое постройки", "Check the contents first");
         if (t.questTags?.Count > 0 || !t.def.destroyable || t is not Corpse and not MinifiedThing &&
             Bodies.HasCargo(t)) return T("Защищённый объект", "Protected object");
         if (t is Building b && !Corrosion.Allowed(p, b)) return T("Нельзя разъесть", "Cannot dissolve");
+        if (t is Building tank && PipeTank.Occupied(tank))
+        {
+            if (!PipeTank.TryRead(tank, out var tap)) return T("Сначала опустошите бак", "Empty the tank first");
+            if (PipeTank.Fit(p, tap).Count <= 0)
+                return T("Нет места для порции", "No room for a portion");
+        }
         if (t is not Building && !Item(t)) return T("Неподходящая цель", "Invalid target");
         if (t is not Building && Rules.Fit(1.2f * Capacity(p) - Load(p), Material.For(t, p).Weight, 1) == 0)
             return T("Нет места", "No space");
@@ -200,14 +206,29 @@ internal static class Controls
         }
         if (Blocked(p, t) is { } reason) { Reject(reason, p); return; }
         bool building = t is Building;
+        bool siphon = t is Building tank && PipeTank.Occupied(tank);
         int n = 1;
         void Issue()
         {
             if (Blocked(p, t) is { } msg) { Reject(msg, p); return; }
-            var j = JobMaker.MakeJob(building ? OS_Dissolve : OS_Swallow, t);
+            if (building && PipeTank.Occupied((Building)t) != siphon)
+            {
+                Reject(T("Содержимое бака изменилось", "Tank contents changed"), p);
+                return;
+            }
+            var j = JobMaker.MakeJob(siphon ? OS_Siphon : building ? OS_Dissolve : OS_Swallow, t);
             j.count = n;
             p.jobs.TryTakeOrderedJob(j, JobTag.Misc);
             TraceLog.Event("job", p, $"target={TraceLog.Id(t)} count={n} building={building}");
+        }
+        if (siphon)
+        {
+            if (!PipeTank.TryRead((Building)t, out var tap)) return;
+            tap = PipeTank.Fit(p, tap);
+            if (tap.Count <= 0) return;
+            n = tap.Count;
+            Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(tap.Describe(p, (Building)t), Issue, true));
+            return;
         }
         if (building)
         {
@@ -228,7 +249,7 @@ internal static class Controls
         var text = $"{t.LabelNoCount} × {n}   ·   {n * m.Weight:0.###} kg   ·   +{n * m.Nutrition * Wear.Available(t, m):0.####} BM";
         if (over) text += T("\nПерегруз!", "\nOverload!");
         if (risk) text += T("\nВзрывоопасно! ", "\nExplosive! ") + t.TryGetComp<CompExplosive>()?.Props.explosiveDamageType?.label;
-        if (m.Tenebrite) text += T("\nРиск тенебрального психоза.", "\nTenebral psychosis risk.");
+        if (m.Tenebrite) text += Tenebrite.Warning(p, n * m.TenebriteWork, GrossLoad(p) + .5f * n * m.Weight);
         if (!m.Food) text += T("\nВремя на пустой желудок, ч ≈ ", "\nTime if empty, hours ≈ ") + (m.Hours * n * (1 + .25f * n * m.Weight / cap) / p.BodySize).ToString("0.##");
         if (Processor.HasPreview(t)) text += "\n" + string.Join("\n", Processor.Preview(p, t));
         if (unique)
@@ -248,7 +269,13 @@ public sealed class SwallowProvider : FloatMenuOptionProvider
         var p = context.FirstSelectedPawn;
         if (!Active(p) || !(Controls.Item(t) || t is Building && p.genes.HasActiveGene(OS_Corrosion))) return null;
         var reason = Controls.Blocked(p, t);
-        string label = (t is Building ? T("Присосаться", "Dissolve") : T("Поглотить", "Swallow")) + " · " + t.Label;
+        string action = t switch
+        {
+            Building tank when PipeTank.Occupied(tank) => T("Поглотить из бака", "Siphon tank"),
+            Building => T("Присосаться", "Dissolve"),
+            _ => T("Поглотить", "Swallow")
+        };
+        string label = action + " · " + t.Label;
         if (reason != null) return new FloatMenuOption(label + " (" + reason + ")", null);
         var option = new FloatMenuOption(label, () => Controls.Order(p, t));
         if (Processor.HasPreview(t)) option.tooltip = new TipSignal(string.Join("\n", Processor.Preview(p, t)));
@@ -268,6 +295,12 @@ public sealed class Swallow : JobDriver
         {
             var t = TargetThingA;
             if (Controls.Blocked(pawn, t) is { } reason) { Reject(reason, pawn); return; }
+            if (job.def == OS_Siphon)
+            {
+                if (t is not Building b || !PipeTank.Siphon(pawn, b, job.count))
+                    Reject(T("Содержимое бака изменилось", "Tank contents changed"), pawn);
+                return;
+            }
             if (t is Corpse) { Bodies.Capture(pawn, t); return; }
             var m = Material.For(t, pawn);
             int n = Rules.Fit(1.2f * Capacity(pawn) - Load(pawn), m.Weight, Math.Min(job.count, t.stackCount));

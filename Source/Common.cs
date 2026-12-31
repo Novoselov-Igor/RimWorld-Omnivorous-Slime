@@ -14,7 +14,7 @@ public static class OS
 {
     public static HediffDef OS_Processor;
     public static GeneDef OS_Absorption, OS_Assimilation, OS_Corrosion;
-    public static JobDef OS_Swallow, OS_Dissolve;
+    public static JobDef OS_Swallow, OS_Dissolve, OS_Siphon;
     static OS() => DefOfHelper.EnsureInitializedInCtor(typeof(OS));
     internal static string T(string ru, string en) =>
         LanguageDatabase.activeLanguage?.folderName?.StartsWith("Russian", StringComparison.OrdinalIgnoreCase) == true ? ru : en;

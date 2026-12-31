@@ -20,11 +20,23 @@ internal static class Rules
     internal static bool Unique(string name) => name.Contains("NeuralStack") || name.EndsWith("ArchotechStack") ||
         name.EndsWith("Bladelink") || name == "Mechlink";
     internal static bool FitsBody(float size, float prey) => prey <= size * .95f;
+    internal static (float cost, int count) Portion(float stored, float cost, int count, int limit, int normal, float ratio)
+    {
+        if (!float.IsFinite(stored) || stored <= 0 || limit < 1) return default;
+        // Exact extraction is on by default in PipeSystem. BOR's tank
+        // normally returns (0,0) for its final 1..149 units of neutronium.
+        if (ratio == 1 && count == 0 && cost == 0 && stored < normal)
+            cost = count = (int)Math.Min(Math.Floor(stored), limit);
+        if (count > limit && cost == count) cost = count = limit;
+        if (!(cost > 0 && cost <= stored && stored - cost < stored && count > 0 && count <= limit)) return default;
+        return (cost, count);
+    }
     internal static int FitMeal(float capacity, float load, float unit, int count, bool ordered) =>
         Fit(capacity * (ordered ? 1.2f : 1) - load, unit, count);
     internal static int Fit(float space, float unit, int count) =>
         space <= 0 || !float.IsFinite(unit) || unit <= 0 ? 0 :
         (int)Math.Min(count, Math.Floor(((double)space + 0.00001) / unit));
+    internal static float UnitMass(float kg, int stack) => kg < .1f ? Weight(kg, stack) : kg;
     internal static float Weight(float kg, int stack) => Math.Max(kg, 3f / Math.Max(stack, 1));
     internal static float Yield(float kg, int stack, bool organic) =>
         kg < .1f ? .03f / Math.Max(1, stack) : kg * (organic ? .1f : .01f);

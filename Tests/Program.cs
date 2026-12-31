@@ -320,3 +320,46 @@ Equal(Rules.DeviceCharge("Gun_ChargeRifle", .5f, 0), 37.5f);
 Equal(Rules.DeviceCharge("SubcoreBasic", .5f, 20), 32.5f);
 Equal(Rules.DeviceCharge("SubcoreRegular", 1, 50), 75);
 Console.WriteLine("OK: assimilation preview and device recharge rules");
+
+float stackWork = 75 * TenebriteRules.HoursPerUnit;
+float crystalOne = TenebriteRules.ActiveHours(stackWork, 11.25f / 2, 75, 1);
+float crystalFour = TenebriteRules.ActiveHours(stackWork, 11.25f / 2, 300, 4);
+Require(Math.Abs(crystalOne - 199.2f) < 1f / 2500, "stack forecast within one tick");
+Equal(crystalFour, 48.45f);
+Equal(TenebriteRules.Gain(crystalOne, 3, .03f, 1), .747f);
+Equal(TenebriteRules.Gain(crystalFour, 3, .03f, 1), .1816875f);
+Equal(TenebriteRules.Gain(crystalOne, 3, .03f, .25f), .18675f);
+Equal(TenebriteRules.Gain(24, 1, .05f, .25f), .0125f);
+Equal(TenebriteRules.Strength(1), .2f);
+Equal(TenebriteRules.Strength(6), 1);
+Equal(TenebriteRules.Strength(5 * Rules.Fade(45000)), .5f);
+Equal(TenebriteRules.Strength(5 * Rules.Fade(60000)), 0);
+float pending = .4f;
+Equal(TenebriteRules.Combine(2, 3, 1f/30, ref pending), 2.5f);
+Equal(pending, 0);
+Equal(TenebriteRules.Combine(2, 3, 1f/30, ref pending), 2);
+pending = 1.2f;
+Equal(TenebriteRules.Combine(0, 3, 0, ref pending), 0);
+Equal(TenebriteRules.Combine(0, 3, 1f/30, ref pending), 3);
+Equal(pending, .4f);
+Equal(TenebriteRules.Combine(0, 3, 1f/30, ref pending), 1.5f);
+Equal(pending, 0);
+pending = .8f;
+Equal(TenebriteRules.Combine(4, 3, 1f/30, ref pending), 4);
+Equal(pending, 0);
+pending = .8f;
+Equal(TenebriteRules.Combine(.5f, 1.5f, 1f/30, ref pending), 1.5f);
+Console.WriteLine("OK: tenebrite time, dose, resistance, overlap, carry, no double exposure");
+
+Require(jobs.Elements("JobDef").Single(j => j.Element("defName").Value == "OS_Siphon")
+    .Element("driverClass").Value == "OmnivorousSlime.Swallow", "Fuel transfer must never run the dissolve job");
+Require(Rules.Portion(199, 150, 150, 5000, 150, 1) == (150f, 150), "normal tank draw");
+Require(Rules.Portion(49, 0, 0, 5000, 150, 1) == (49f, 49), "partial 1:1 fuel");
+Require(Rules.Portion(.7f, 0, 0, 5000, 150, 1) == default, "no rounding up");
+Require(Rules.Portion(49, 0, 0, 5000, 150, 2) == default, "no invented conversion");
+Require(Rules.Portion(1_000_000, 1_000_000, 1_000_000, 75, -1, 1) == (75f,75), "one native stack");
+Require(Rules.Portion(200, 80, 40, 100, -1, 2) == (80f, 40), "preserve non-unit cost");
+Require(Rules.Portion(0, 0, 0, 150, 150, 1) == default && Rules.Portion(2, 3, 3, 150, 150, 1) == default,
+        "empty and insufficient tanks");
+Equal(Rules.UnitMass(0, 5000) * 150, .09f);
+Console.WriteLine("OK: pipe tank amount, original stack, extraction ratios and partial portions");

@@ -16,7 +16,9 @@ public sealed partial class Processor : Hediff, IThingHolder
     public ThingOwner GetDirectlyHeldThings() => Contents;
     public void GetChildHolders(List<IThingHolder> children) => ThingOwnerUtility.AppendThingHoldersFromThings(children, Contents);
     public override string LabelInBrackets => $"{Mass:0.##} kg";
-    public override bool ShouldRemove => Contents.Count == 0 && Queue.Count == 0 && (pawn == null || !Bodies.List(pawn).Any()) && memory.Count == 0 && part == null && residues.Count == 0;
+    public override bool ShouldRemove => Contents.Count == 0 && Queue.Count == 0 &&
+        (pawn == null || !Bodies.List(pawn).Any()) && memory.Count == 0 && part == null && residues.Count == 0 &&
+        !(tenebriteHours > 0 && pawn != null && Tenebrite.Applies(pawn));
 
     public override void ExposeData()
     {
@@ -62,11 +64,16 @@ public sealed partial class Processor : Hediff, IThingHolder
                 return false;
             }
         }
+        Enqueue(piece, m);
+        return true;
+    }
+
+    internal void Enqueue(Thing piece, Material m)
+    {
         var batch = new Batch { Item = piece, M = m };
         Queue.Add(batch);
         TraceLog.Item(pawn, batch, "store");
         TraceLog.State(pawn, "stored", this);
-        return true;
     }
 
     internal void AddMaterial(Material m)
@@ -140,15 +147,27 @@ public sealed partial class Processor : Hediff, IThingHolder
                 traced = Next;
             }
         }
+        DigestQueue(ticks, pawn.Spawned);
+        if (pawn.Dead) return;
+        if (pawn.Spawned && !oversized) ClearOverload();
+        UpdateStats(ticks);
+    }
+
+    private void DigestQueue(int ticks, bool onMap)
+    {
         float hours = ticks / 2500f;
         for (int i = 0; i < 128 && hours > 0 && Next is { } b; i++)
         {
             if (Hazards.Armed(b.Item)) break;
+            bool exposed = b.Current.Name == TenebriteRules.Crystal && Tenebrite.Applies(pawn);
+            // BOR updates only spawned humanlikes. Don't bank days of
+            // undelivered exposure during a caravan trip or gravship flight.
+            if (exposed && !onMap) break;
             float duration = Math.Max(.000001f, Duration(b));
             float used = Math.Min(hours, Math.Max(0, 1 - b.Progress) * duration);
             b.Progress += used / duration;
             hours -= used;
-            if (b.Current.Name == "BOR_Tenebrite") Hazards.Expose(pawn, used);
+            if (exposed) tenebriteHours += used;
             if (b.Progress < .999999f)
             {
                 DigestPartial(b);
@@ -169,9 +188,6 @@ public sealed partial class Processor : Hediff, IThingHolder
             if (traceEnd || (TraceLog.Enabled && Queue.Count == 0)) TraceLog.State(pawn, "completed", this);
             if (pawn.Dead) break;
         }
-        if (pawn.Dead) return;
-        if (pawn.Spawned && !oversized) ClearOverload();
-        UpdateStats(ticks);
     }
 
     private void ClearOverload()
