@@ -24,8 +24,11 @@ internal static partial class Bodies
         }
         catch (Exception e) { TraceLog.Error("corpse_damage", e); }
         Hook("TryKill", nameof(Shelter));
-        Hook("AttackInnerThing", nameof(Acid));
-        Hook("AttackInnerThing", nameof(RecoverHealth), true);
+        try
+        {
+            h.Patch(AccessTools.DeclaredMethod(t, "AttackInnerThing"), transpiler: new HarmonyMethod(typeof(Bodies), nameof(GuardDamage)));
+        }
+        catch (Exception e) { TraceLog.Error("acid_damage", e); }
     }
     static bool Friend(Pawn p, Pawn other) => other != null && p.Faction != null &&
         other.Faction == p.Faction && !other.IsPrisoner && !other.HostileTo(p);
@@ -41,27 +44,15 @@ internal static partial class Bodies
         var wound = p.health.hediffSet.hediffs.OfType<Hediff_Injury>().FirstOrDefault(x => !x.IsPermanent());
         wound?.Heal(Math.Min(amount, wound.Severity));
     }
-    static void Acid(Hediff __instance, ref float __0, Thing __2, out float __state)
-    {
-        __state = -1;
-        if (!Active(__instance.pawn) || __2 is not Pawn v) return;
-        __0 *= Symbiont.Mod(__instance.pawn, "multDigestao");
-        if (Symbiont.Mod(__instance.pawn, "curaDigerindo") > 0)
-            __state = v.health.hediffSet.hediffs.OfType<Hediff_Injury>().Sum(w => w.Severity);
-    }
-    static void RecoverHealth(Hediff __instance, Thing __2, float __state)
-    {
-        if (__state < 0 || __2 is not Pawn v || v.Destroyed) return;
-        float inflicted = v.health.hediffSet.hediffs.OfType<Hediff_Injury>().Sum(w => w.Severity) - __state;
-        Heal(__instance.pawn, inflicted * Symbiont.Mod(__instance.pawn, "curaDigerindo"));
-    }
     internal static void Update(Processor s, int delta)
     {
         var p = s.pawn;
         if (Inside(p) == null) { s.damageHeld = 0; return; }
-        foreach (var v in List(p).OfType<Pawn>().ToArray())
+        var live = List(p).OfType<Pawn>().Where(v => !v.Dead).ToArray();
+        if (live.Length == 0) { s.damageHeld = 0; return; }
+        foreach (var v in live)
         {
-            if (Friend(p, v)) Heal(v, Symbiont.Mod(p, "curaAliadoEngolido") * delta / 60);
+            if (Friend(p, v)) Heal(v, Symbiont.Healing(p, "curaAliadoEngolido") * delta / 60);
             else Symbiont.Resist(p, v, delta);
         }
     }
@@ -95,7 +86,15 @@ internal static partial class Bodies
             if (t.HitPoints < 20) return new DamageWorker.DamageResult();
             hit.SetAmount(Math.Min(hit.Amount, t.HitPoints - 1));
         }
-        return t.TakeDamage(hit);
+        if (t is not Pawn || !Active(holder.pawn) || hit.Def == DamageDefOf.Crush)
+            return t.TakeDamage(hit);
+        var p = holder.pawn;
+        hit.SetAmount(hit.Amount * Symbiont.Mod(p, "multDigestao"));
+        float rate = Symbiont.Healing(p, "curaDigerindo");
+        var result = t.TakeDamage(hit);
+        if (rate > 0 && result != null && result.totalDamageDealt > 0)
+            Heal(p, rate * result.totalDamageDealt);
+        return result;
     }
 
     internal static bool Unique(Thing t) => Rules.Unique(t.def.defName);

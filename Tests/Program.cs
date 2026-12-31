@@ -130,6 +130,35 @@ var empty = new BodyClaim();
 empty.Spend(24, 24);
 Equal(empty.Consume(1, false, 17), 0);
 
+foreach (string mud in new[] { "BD_ParedeDeBarro", "BD_BarroBaixo", "BD_BarroBaixoDuro", "BD_BarroAlto" })
+    Require(Rules.SwarmWall(mud), "Swarm mud cover and walls");
+Require(!Rules.SwarmWall("Wall") && !Rules.SwarmWall("BD_PisoDeBarro"), "Regular walls and floors unchanged");
+Equal(195 / Rules.DissolveRate(true, 1), .65f);
+Equal(195 / Rules.DissolveRate(true, 4), .1625f);
+Equal(195 / Rules.DissolveRate(false, 1), 1.3f);
+
+var voracious = BodyShare.Plan(6, 1, 1.495f, 80, 150);
+Equal(voracious.Offered, 119.6f);
+Equal(voracious.Left(voracious.Accepted(0, 119.6f)), 7.774f);
+var partialBody = BodyShare.Plan(6, .5f, 1, 80, 150); // Fresh Meat after Feast
+Equal(partialBody.Offered, 40);
+Equal(partialBody.Left(partialBody.Accepted(0, 40)), 5.6f);
+var limited = BodyShare.Plan(6, 1, 1, 80, 10);
+Equal(limited.Offered, 10);
+Equal(limited.Left(limited.Accepted(140, 150)), 5.9f);
+Equal(limited.Left(limited.Accepted(140, 140)), 6);
+Equal(BodyShare.Plan(6, 1, 1, 80, 0).Offered, 0);
+Equal(BodyShare.Plan(0, 1, 1, 80, 100).Offered, 0);
+for (int i = 0; i < 10000; i++)
+{
+    float sizeLeft = random.NextSingle() * 4, symRoom = random.NextSingle() * 600;
+    var plan = BodyShare.Plan(6 * sizeLeft, sizeLeft, random.NextSingle() * 3, 80, symRoom);
+    float got = plan.Accepted(600 - symRoom, 600 - symRoom + plan.Offered * random.NextSingle());
+    Require(got >= 0 && got <= symRoom && plan.Left(got) >= 0, "Symbiont cap");
+    Equal(plan.Left(got) + got / 100, plan.Total);
+}
+Console.WriteLine("OK: 10,000 shared body yields, partial Feast and symbiont capacity");
+
 var about = XDocument.Load("About/About.xml").Root;
 Require(about.Element("supportedVersions").Elements().Select(n => n.Value).SequenceEqual(new[] { "1.7" }), "Version");
 var deps = about.Element("modDependencies").Elements().Select(n => n.Element("packageId").Value).ToHashSet();

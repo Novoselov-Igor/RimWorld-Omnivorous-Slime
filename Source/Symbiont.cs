@@ -3,7 +3,7 @@ using System.Linq.Expressions;
 namespace OmnivorousSlime;
 
 // Optional runtime bridge to Divine Bio. Mutations stay on the original gene.
-internal static class Symbiont
+internal static partial class Symbiont
 {
     static MethodInfo gene, capture, consume, identity, animal;
     static readonly Dictionary<string, (MethodInfo method, Delegate selector)> selectors = new();
@@ -28,6 +28,7 @@ internal static class Symbiont
             h.Patch(Method("CompEstomago", "Engolir"), prefix: new HarmonyMethod(typeof(Symbiont), nameof(Route)));
             h.Patch(AccessTools.DeclaredMethod(typeof(Pawn), "Kill"), prefix: new HarmonyMethod(typeof(Symbiont), nameof(Death)));
             installed = true;
+            InstallDigestion(h, TypeOf("Gene_Simbionte"), TypeOf("ConfigMutacoesDef"), TypeOf("TentaculoUtil"));
             h.Patch(AccessTools.DeclaredMethod(TypeOf("CompAbilityEffect_Biomassa"), "Apply", new[] { typeof(LocalTargetInfo), typeof(LocalTargetInfo) }), prefix: new HarmonyMethod(typeof(Symbiont), nameof(AbilityRoute)));
             h.Patch(AccessTools.Method(typeof(Ability), "GizmosVisible"), postfix: new HarmonyMethod(typeof(Symbiont), nameof(OneCommand)));
         }
@@ -38,13 +39,16 @@ internal static class Symbiont
     {
         try
         {
-            if (GeneOf(p) is { } g && selectors.TryGetValue(k, out var pair))
-                return (float)pair.method.Invoke(null, new[] { g, pair.selector });
+            if (GeneOf(p) is Gene { Active: true } g && selectors.TryGetValue(k, out var pair))
+                return (float)pair.method.Invoke(null, new object[] { g, pair.selector });
         }
         catch (Exception e) { Log.WarningOnce("[Omnivorous Slime] Mutation: " + e.Message, 713966); }
         return k.StartsWith("mult") ? 1 : 0;
     }
-    internal static bool Voracious(Pawn p) => installed && (Mod(p, "multDigestao") != 1 || Mod(p, "bonusTamanhoEngolir") > 0 || Mod(p, "curaAliadoEngolido") > 0);
+    internal static bool Voracious(Pawn p) => installed && (Mod(p, "multDigestao") != 1 ||
+        Mod(p, "bonusTamanhoEngolir") > 0 || Mod(p, "curaAliadoEngolido") > 0 ||
+        Mod(p, "curaDigerindo") > 0 || Mod(p, "bonusLimiteRegurgito") > 0);
+    internal static float ReleaseThreshold(Pawn p) => 30 + Mod(p, "bonusLimiteRegurgito");
     internal static float Extra(Pawn p) => 60 * Mod(p, "bonusTamanhoEngolir");
     internal static bool Fits(Pawn p, Pawn v, float max)
     {
@@ -73,7 +77,7 @@ internal static class Symbiont
         if (!installed) return;
         try
         {
-            if (GeneOf(p) is not { } a || GeneOf(v) is not { } b) return;
+            if (GeneOf(p) is not Gene { Active: true } a || GeneOf(v) is not { } b) return;
             int Pure(object g) => (int)AccessTools.Property(g.GetType(), "Pureza").GetValue(g);
             int Level(object g) => (int)AccessTools.Field(g.GetType(), "nivel").GetValue(g);
             int diff = Pure(b) - Pure(a);
@@ -97,7 +101,7 @@ internal static class Symbiont
         {
             var v = __instance;
             var p = h.pawn;
-            if (GeneOf(p) is not { } own || GeneOf(v) is not Gene prey || (Id(own) != 0 && Id(own) == Id(prey))) return;
+            if (GeneOf(p) is not Gene { Active: true } own || GeneOf(v) is not Gene prey || (Id(own) != 0 && Id(own) == Id(prey))) return;
             object id = capture.Invoke(null, new object[] { v, prey });
             if (id == null) return;
             if (animal.Invoke(null, new object[] { v }) is Hediff parasite) v.health.RemoveHediff(parasite);
@@ -111,14 +115,9 @@ internal static class Symbiont
     {
         try
         {
-            if (GeneOf(p) is { } own && identity.Invoke(null, new object[] { t }) is { } id && (Id(own) == 0 || Id(own) != Id(id)))
+            if (GeneOf(p) is Gene { Active: true } own && identity.Invoke(null, new object[] { t }) is { } id && (Id(own) == 0 || Id(own) != Id(id)))
                 consume.Invoke(null, new[] { p, id });
         }
         catch (Exception e) { Log.WarningOnce("[Omnivorous Slime] Sample: " + e, 713967); }
-    }
-    internal static float Digest(Pawn p, Pawn prey, float amount)
-    {
-        if (prey.Corpse is { } body) Sample(p, body);
-        return amount * Mod(p, "multGanhoDigestao");
     }
 }

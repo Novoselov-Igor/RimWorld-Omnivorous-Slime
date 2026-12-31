@@ -27,6 +27,24 @@ def analyze(paths):
                 if kind == "store" and row.get("originalStack") != row.get("runtimeStack"):
                     stacks.add((row.get("item", "").split("#")[0], row.get("originalStack", "?"),
                                 row.get("runtimeStack", "?")))
+                if kind == "attach" and row.get("mud") == "True":
+                    if row.get("materials") != "0" or row.get("free") != "True" or row.get("kgPerHP") != "0":
+                        warnings.append(f"{tag} mud wall has material yield")
+                if kind == "body_split":
+                    try:
+                        fraction, total, offer, before, after, accepted, slime = (float(row[k]) for k in
+                            ("fraction", "total", "offered", "before", "after", "accepted", "slime"))
+                        if (not all(map(math.isfinite, (fraction, total, offer, before, after, accepted, slime)))
+                                or not 0 <= fraction <= 1 or min(slime, before, after) < 0
+                                or not 0 <= accepted <= offer <= total * 100 + .001
+                                or not math.isclose(after - before, accepted, abs_tol=.0001, rel_tol=1e-6)
+                                or not math.isclose(total, slime + accepted / 100, abs_tol=.00005, rel_tol=1e-6)):
+                            warnings.append(f"{tag} invalid body split")
+                        else:
+                            stats["symbiont_units"] += accepted
+                            stats["slime_share"] += slime
+                    except (KeyError, ValueError):
+                        warnings.append(f"{tag} incomplete body split")
                 if kind == "tank_draw":
                     try:
                         before, cost, after = (float(row[k]) for k in ("before", "cost", "after"))

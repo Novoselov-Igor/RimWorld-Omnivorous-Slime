@@ -76,6 +76,18 @@ public sealed class DigesterTab : ITab
             else if (!Bodies.Release(p, true)) Reject(T("Нет места для выпуска", "No room to release the pawn"), p);
         }
         var rows = new List<string>();
+        if (Symbiont.Resource(p) is { } sym)
+        {
+            rows.Add(T("Биомасса симбионта", "Symbiont biomass") + $"   {sym.Value:0.##} / {sym.Max:0.##}");
+            if (Symbiont.Voracious(p))
+            {
+                rows.Add(T("Кислота", "Acid") + $" ×{Symbiont.Mod(p, "multDigestao"):0.###}   ·   " +
+                    T("Выход с тела", "Body yield") + $" ×{Symbiont.Mod(p, "multGanhoDigestao"):0.###}");
+                if (bodies.Any(t => t is Pawn))
+                    rows.Add(T("Урон до выпуска", "Damage toward release") +
+                        $"   {s?.damageHeld ?? 0:0.#} / {Symbiont.ReleaseThreshold(p):0.#}");
+            }
+        }
         if (held.gross > held.charged)
             rows.Add(T("Льгота симбионта", "Symbiont allowance") + $"  −{held.gross - held.charged:0.##} kg  ·  " +
                 T("Фактическая масса", "Actual load") + $"  {kg + held.gross - held.charged:0.##} kg");

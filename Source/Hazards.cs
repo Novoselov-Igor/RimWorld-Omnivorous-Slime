@@ -100,7 +100,12 @@ public sealed partial class Processor
         if (Active(pawn) && pawn.Spawned && Symbiont.Voracious(pawn) && Bodies.List(pawn).Any(t => t is Pawn))
         {
             damageHeld += totalDamageDealt;
-            if (damageHeld >= 30 + Symbiont.Mod(pawn, "bonusLimiteRegurgito") && Bodies.Release(pawn, true)) damageHeld = 0;
+            float threshold = Symbiont.ReleaseThreshold(pawn);
+            if (damageHeld >= threshold && Bodies.Release(pawn, true))
+            {
+                TraceLog.Event("forced_release", pawn, $"damage={damageHeld:R} threshold={threshold:R}");
+                damageHeld = 0;
+            }
         }
         if (totalDamageDealt >= 15 && dinfo.HitPart == pawn.RaceProps.body.corePart && pawn.Spawned) Hazards.Trigger(this);
     }

@@ -99,6 +99,6 @@ internal static class Swarm
         if (prey.Corpse is not { } body) return 0;
         var claim = Claims.GetOrCreateValue(body);
         float value = claim.Consume(prey.BodySize, Fresh(eater), eater.thingIDNumber);
-        return value > 0 && Active(eater) ? Symbiont.Digest(eater, prey, value) : value;
+        return value > 0 && Active(eater) ? Symbiont.Digest(eater, prey, value, claim.Remaining) : value;
     }
 }

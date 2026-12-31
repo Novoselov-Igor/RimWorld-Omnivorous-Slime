@@ -141,12 +141,35 @@ internal static class Corrosion
         b is not Frame && b.HitPoints > 0 && !(b is Building_Bed bed && bed.AnyOccupants) &&
         !(b is IThingHolder holder && holder.GetDirectlyHeldThings()?.Count > 0) &&
         !(b.AllComps?.OfType<IThingHolder>().Any(x => x.GetDirectlyHeldThings()?.Count > 0) ?? false);
+    // Divine Bio uses an extension for permanent walls and a component for
+    // short-lived cover. Neither proves there were resources in a frame.
+    internal static bool Mud(ThingDef d) =>
+        Rules.SwarmWall(d.defName) ||
+        d.modExtensions?.Any(x => x?.GetType().FullName == "Biodivino.ConstrucaoDeBarro") == true ||
+        d.comps?.Any(x => x?.GetType().FullName == "Biodivino.CompProperties_Barro") == true;
+    static ThingComp MudComp(Building b) => b.AllComps?.FirstOrDefault(c => c.GetType().FullName == "Biodivino.CompBarro");
+    internal static float Speed(ThingDef d, float size) => Rules.DissolveRate(Mud(d), size);
+
+    internal static void Finish(Building b, Pawn p)
+    {
+        if (Mud(b.def) && MudComp(b) is { } mud)
+        {
+            // Let the component record the actual breaker for Clinging Mud.
+            // PostDestroy checks the destroy mode, distance and mutation itself.
+            var final = new DamageInfo(DamageDefOf.Crush, b.HitPoints, 0, -1, p);
+            mud.PostPreApplyDamage(ref final, out _);
+            TraceLog.Event("mud_destroy", p, $"wall={TraceLog.Id(b)}");
+            b.Destroy(DestroyMode.KillFinalize);
+        }
+        else b.Destroy(DestroyMode.Vanish);
+    }
+
     internal static List<Material> Parts(Building b, Pawn p, bool full = false)
     {
         var d = b.def;
         var result = new List<Material>();
         var damage = Of(b);
-        if (damage.free) return result;
+        if (damage.free || Mud(d)) return result;
         void Add(ThingDef m, float n)
         {
             if (m == null || n <= 0) return;
@@ -192,12 +215,16 @@ internal static class Corrosion
         float size = Math.Max(.01f, p.BodySize);
         float work = parts.Sum(x => x.Hours) * ratio / size;
         float rate = Rules.Rate((GrossLoad(p) + .5f * kg) / Capacity(p));
-        string info = parts.Count == 0 ? T("Нет подтверждённых материалов. Биомассы не будет.",
+        string info = Mud(b.def) ? T("Земляная стена роя. Разъедание ×2, без биомассы и бонусов.",
+            "Swarm mud wall. Dissolves twice as fast, no biomass or bonuses.") +
+            (MudComp(b) == null ? "" : T("\nУкрытие временное. Липкая грязь может обездвижить слизь.",
+                "\nTemporary cover. Clinging mud can immobilize the slime.")) :
+            parts.Count == 0 ? T("Нет подтверждённых материалов. Биомассы не будет.",
             "No verified materials. This structure yields no biomass.") :
             string.Join(", ", parts.OrderBy(x => x.Priority).Select(x =>
                 $"{DefDatabase<ThingDef>.GetNamedSilentFail(x.Name)?.label ?? x.Name} {x.Weight * ratio:0.##} kg"));
         return b.LabelCap + "\n" + info + $"   ·   +{parts.Sum(x => x.Nutrition) * ratio:0.###} BM" +
-          T("\nРазъедание без пауз ≈ ", "\nDissolving without pauses ≈ ") + $"{b.HitPoints / (150 * size):0.##} h" +
+          T("\nРазъедание без пауз ≈ ", "\nDissolving without pauses ≈ ") + $"{b.HitPoints / Speed(b.def, size):0.##} h" +
           (kg == 0 ? "" : T("\nПереваривание материалов ≈ ", "\nMaterial digestion ≈ ") + $"{work * rate:0.##} h") +
           (parts.Any(x => x.Tenebrite) ? Tenebrite.Warning(p, parts.Sum(x => x.TenebriteWork) * ratio, GrossLoad(p) + .5f * kg) : "") +
           (Penalty(b) ? $"\n{b.Faction.Name}  −10" : "") +
@@ -233,7 +260,7 @@ public sealed class Dissolve : JobDriver
             if (!Active(pawn) || !Corrosion.Allowed(pawn, b) || PipeTank.Occupied(b)) { EndJobWith(JobCondition.Incompletable); return; }
             var d = Corrosion.Of(b); d.eater = pawn;
             if (Get(pawn)?.Next?.M.Food == true) return;
-            work += 150 * pawn.BodySize / 2500f;
+            work += Corrosion.Speed(b.def, pawn.BodySize) / 2500f;
             if (work < 1) return;
             parts ??= Corrosion.Parts(b, pawn, true);
             int full = Corrosion.Full(b);
@@ -241,7 +268,7 @@ public sealed class Dissolve : JobDriver
             float kg = parts.Sum(m => m.Weight) / full;
             if (kg > 0) hp = Rules.Fit(Capacity(pawn) - Load(pawn), kg, hp);
             if (hp <= 0) { work = 1; return; }
-            if (!started) TraceLog.Event("attach", pawn, $"target={TraceLog.Id(b)} hp={b.HitPoints} full={full} materials={parts.Count} kgPerHP={kg:R} free={d.free} generated={d.generated}");
+            if (!started) TraceLog.Event("attach", pawn, $"target={TraceLog.Id(b)} hp={b.HitPoints} full={full} materials={parts.Count} kgPerHP={kg:R} free={d.free || Corrosion.Mud(b.def)} mud={Corrosion.Mud(b.def)} generated={d.generated}");
             if (!started && Corrosion.Penalty(b)) b.Faction.TryAffectGoodwillWith(Faction.OfPlayer, -10);
             started = true;
             work -= hp;
@@ -255,7 +282,7 @@ public sealed class Dissolve : JobDriver
             if (hp >= b.HitPoints)
             {
                 started = false;
-                b.Destroy(DestroyMode.Vanish);
+                Corrosion.Finish(b, pawn);
                 ReadyForNextToil();
             }
             else b.HitPoints -= hp;

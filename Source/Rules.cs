@@ -2,6 +2,10 @@ namespace OmnivorousSlime;
 
 internal static class Rules
 {
+    internal static bool SwarmWall(string name) =>
+        name is "BD_ParedeDeBarro" or "BD_BarroBaixo" or "BD_BarroBaixoDuro" or "BD_BarroAlto";
+    internal static float DissolveRate(bool mud, float size) => (mud ? 300 : 150) * Math.Max(.01f, size);
+
     // Fractions of the yield of one undamaged unit. Round only the visible HP.
     internal static float Available(int hp, int max, float ceiling) =>
         Math.Clamp(Math.Min(hp / (float)Math.Max(1, max), ceiling), 0, 1);
