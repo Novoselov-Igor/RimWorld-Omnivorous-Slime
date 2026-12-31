@@ -49,10 +49,7 @@ internal static class Symbiont
     internal static bool Fits(Pawn p, Pawn v, float max)
     {
         if (p == v || v.Dead || !Rules.FitsBody(p.BodySize, v.BodySize)) return false;
-        float other = 0, live = v.GetStatValue(StatDefOf.Mass);
-        foreach (var x in Bodies.List(p)) if (x is Pawn) live += x.GetStatValue(StatDefOf.Mass);
-        else other += x.GetStatValue(StatDefOf.Mass) * x.stackCount;
-        return (Get(p)?.Mass ?? 0) + other + Math.Max(0, live - Extra(p)) <= Capacity(p) * max + .0001f;
+        return (Get(p)?.Mass ?? 0) + Bodies.Measure(p, v).charged <= Capacity(p) * max + .0001f;
     }
     static bool Route(ThingComp __instance, Pawn __0, ref bool __result)
     {

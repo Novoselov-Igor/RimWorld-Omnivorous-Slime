@@ -112,7 +112,8 @@ internal record struct Material(string Name, string Kind, float Weight, float Nu
 internal sealed class Batch : IExposable
 {
     internal Thing Item;
-    internal int Index = -1;
+    internal int Index = -1, ItemId = -1;
+    internal bool ReturnOnly => M.Kind == "ReturnOnly";
     internal float Progress;
     internal Material M;
     internal int Phase;
@@ -138,6 +139,7 @@ internal sealed class Batch : IExposable
     public void ExposeData()
     {
         Scribe_Values.Look(ref Index, "index", -1);
+        Scribe_Values.Look(ref ItemId, "itemId", -1);
         Scribe_Values.Look(ref Progress, "progress");
         Scribe_Values.Look(ref Initial, "initialCondition", -1f);
         Scribe_Values.Look(ref Released, "released");

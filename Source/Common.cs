@@ -22,6 +22,7 @@ public static class OS
     internal static Processor Get(Pawn p) => OS_Processor == null ? null : p?.health?.hediffSet?.GetFirstHediffOfDef(OS_Processor) as Processor;
     internal static Processor Ensure(Pawn p) => Get(p) ?? (Processor)p.health.AddHediff(OS_Processor);
     internal static float Capacity(Pawn p) => Rules.Capacity(p.BodySize);
+    internal static float GrossLoad(Pawn p) => (Get(p)?.Mass ?? 0) + Bodies.Measure(p).gross;
     internal static float Load(Pawn p) => (Get(p)?.Mass ?? 0) + Bodies.Mass(p);
     internal static void Reject(string msg, Pawn p, [System.Runtime.CompilerServices.CallerMemberName] string source = null)
     {

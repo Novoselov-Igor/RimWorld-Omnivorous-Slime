@@ -191,7 +191,7 @@ internal static class Corrosion
         float kg = parts.Sum(x => x.Weight) * ratio;
         float size = Math.Max(.01f, p.BodySize);
         float work = parts.Sum(x => x.Hours) * ratio / size;
-        float rate = Rules.Rate((Load(p) + .5f * kg) / Capacity(p));
+        float rate = Rules.Rate((GrossLoad(p) + .5f * kg) / Capacity(p));
         string info = parts.Count == 0 ? T("Нет подтверждённых материалов. Биомассы не будет.",
             "No verified materials. This structure yields no biomass.") :
             string.Join(", ", parts.OrderBy(x => x.Priority).Select(x =>

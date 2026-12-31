@@ -15,6 +15,10 @@ internal static class Rules
     internal static float Capacity(float size) => Math.Max(.01f, size) * 75;
     internal static float EstimateSize(float size, float oldOffset, float oldFactor, float nextOffset, float nextFactor) =>
         Math.Max(.01f, (size / Math.Max(.01f, oldFactor) - oldOffset + nextOffset) * nextFactor);
+    internal static float ChargedMass(float gross, float livingBody, float allowance) =>
+        Math.Max(0, gross - Math.Min(Math.Max(0, livingBody), Math.Max(0, allowance)));
+    internal static bool Unique(string name) => name.Contains("NeuralStack") || name.EndsWith("ArchotechStack") ||
+        name.EndsWith("Bladelink") || name == "Mechlink";
     internal static bool FitsBody(float size, float prey) => prey <= size * .95f;
     internal static int FitMeal(float capacity, float load, float unit, int count, bool ordered) =>
         Fit(capacity * (ordered ? 1.2f : 1) - load, unit, count);
@@ -33,6 +37,13 @@ internal static class Rules
         _ => .35f + (f - 1) * .5f
     }, 0, .45f);
     internal static float Fade(int age) => Math.Clamp(2 - age / 30000f, 0, 1);
+    internal static int AfterSample(int known, bool xenogerm) =>
+        xenogerm && known > 0 ? known : Math.Min(6, known + 1);
+    internal static float DeviceCharge(string name, float condition, float existing)
+    {
+        float kg = name switch { "SubcoreBasic" => 25, "SubcoreRegular" => 50, _ => 75 };
+        return Math.Min(75, existing + kg * Math.Clamp(condition, 0, 1));
+    }
     internal static int Rank(int n) => n >= 6 ? 3 : n >= 3 ? 2 : n >= 1 ? 1 : 0;
     internal static int Decay(int n) => n >= 6 ? 3 : n >= 3 ? 1 : 0;
     internal static int Limit(int hp, float eaten) => Math.Max(1, (int)Math.Round(hp * (1 - eaten)));

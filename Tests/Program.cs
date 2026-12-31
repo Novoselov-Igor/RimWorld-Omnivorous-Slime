@@ -296,3 +296,27 @@ foreach (var (start, goal, hunger) in new[] { (1f, 4f, 20f), (3.9f, 4f, 20f), (1
     Equal(meter.Move(value, goal, 4, food, 20, 0, 0).lost, 0);
 }
 Console.WriteLine("OK: 5000 individual credits to biomass, stomach and overflow");
+
+var survivors = new[] { new { Id = 13 }, new { Id = 10 }, new { Id = 11 } };
+var cargo = new CargoIndex<object>(survivors, x => survivors.Single(t => t == x).Id);
+Require(cargo.Take(10, 0) == survivors[1], "reordered item");
+Require(cargo.Take(10, 1) == null, "a second reference cannot claim an item");
+Require(cargo.Take(12, 0) == null, "missing ID never falls back to occupied index");
+Require(cargo.Take(-1, 2) == survivors[2], "legacy index");
+Require(cargo.Take(-1, 4) == null && !cargo.Matched(survivors[0]), "keep orphan for return");
+var ambiguous = new CargoIndex<object>(new object[] { native, other }, _ => 99);
+Require(ambiguous.Take(99, 0) == null, "ambiguous ID");
+Equal(Rules.ChargedMass(85, 60, 90), 25);
+Equal(Rules.ChargedMass(150, 100, 60), 90);
+Equal(Rules.ChargedMass(65, 0, 60), 65);
+Equal(Rules.ChargedMass(23, 10, 0), 23);
+foreach (var id in new[] { "Mechlink", "AC_ActiveArchotechStack", "AC_ActiveNeuralStack", "MeleeWeapon_MonoSwordBladelink" })
+    Require(Rules.Unique(id), $"protect {id}");
+Require(!Rules.Unique("Steel"), "ordinary resource");
+Console.WriteLine("OK: cargo identity and legacy queues, symbiont mass, protected implants");
+Require(Rules.AfterSample(0, true) == 1 && Rules.AfterSample(2, true) == 2, "Xenogerm is discovery only");
+Require(Rules.AfterSample(2, false) == 3 && Rules.AfterSample(6, false) == 6, "Genepack upgrade and cap");
+Equal(Rules.DeviceCharge("Gun_ChargeRifle", .5f, 0), 37.5f);
+Equal(Rules.DeviceCharge("SubcoreBasic", .5f, 20), 32.5f);
+Equal(Rules.DeviceCharge("SubcoreRegular", 1, 50), 75);
+Console.WriteLine("OK: assimilation preview and device recharge rules");

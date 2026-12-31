@@ -7,6 +7,7 @@
   <ItemGroup>
     <Compile Include="../Source/Metabolism.cs" Link="Metabolism.cs"/>
     <Compile Include="../Source/GrowthReplacement.cs" Link="GrowthReplacement.cs"/>
+    <Compile Include="../Source/CargoIndex.cs" Link="CargoIndex.cs"/>
     <Compile Include="../Source/BodyClaim.cs" Link="BodyClaim.cs"/>
     <Compile Include="../Source/Rules.cs" Link="Rules.cs"/>
     <Compile Include="../Source/StackLimits.cs" Link="StackLimits.cs"/>

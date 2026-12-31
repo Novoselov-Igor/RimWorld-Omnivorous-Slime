@@ -83,11 +83,43 @@ public sealed partial class Processor
         "Plasma" => T("Плазма", "Plasma"),
         _ => key
     };
-    internal static string Preview(Thing t)
+    internal static bool HasPreview(Thing t) => t is GeneSetHolderBase || t?.def != null && Device(t) != null;
+
+    // Preview one physical item against the current state. Never create a
+    // processor or spend samples/charge just because the cursor moved.
+    internal static IEnumerable<string> Preview(Pawn p, Thing t, float? condition = null)
     {
-        if (Device(t) is { } d) return T("Замена детали · ", "Replace device · ") + Local(d);
-        var list = Samples(t).Distinct().Select(Local).ToList();
-        return list.Count == 0 ? T("Нет известной адаптации", "No known adaptation") : string.Join(", ", list);
+        if (!p.genes.HasActiveGene(OS_Assimilation))
+        {
+            yield return T("Ассимиляция неактивна", "Assimilation inactive");
+            yield break;
+        }
+        var s = Get(p);
+        if (Device(t) is { } d)
+        {
+            float old = s?.part == d ? s.charge : 0;
+            float next = Rules.DeviceCharge(t.def.defName, condition ?? Wear.Available(t, default), old);
+            yield return $"{Local(d)}   {old:0.#} → {next:0.#} kg";
+            if (s?.part != null && s.part != d)
+                yield return T("Будет потеряно", "Will lose") + $"   {Local(s.part)}   {s.charge:0.#} kg";
+            yield break;
+        }
+        bool found = false;
+        foreach (var key in Samples(t).Distinct())
+        {
+            found = true;
+            int n = s?.memory.GetValueOrDefault(key) ?? 0;
+            int next = Rules.AfterSample(n, t is Xenogerm);
+            string label = Local(key);
+            if (n >= 6) yield return label + T(" · максимум", " · max");
+            else if (n == next) yield return label + T(" · нужен генпак", " · genepack required");
+            else
+            {
+                yield return $"{label}   {n} → {next}/6" +
+                    (Rules.Rank(next) > Rules.Rank(n) ? T(" · ур. ", " · lv. ") + Rules.Rank(next) : "");
+            }
+        }
+        if (!found) yield return T("Нет известной адаптации", "No known adaptation");
     }
     private void Learn(Thing t, float condition)
     {
@@ -95,14 +127,12 @@ public sealed partial class Processor
         foreach (string key in Samples(t).Distinct())
         {
             memory.TryGetValue(key, out int n);
-            if (t is not Xenogerm || n == 0) memory[key] = Math.Min(6, n + 1);
+            memory[key] = Rules.AfterSample(n, t is Xenogerm);
             TraceLog.Event("assimilation", pawn, $"item={TraceLog.Id(t)} group={key} before={n} after={memory[key]}");
         }
         if (Device(t) is not { } device) return;
-        float value = t.def.defName switch { "SubcoreBasic" => 25, "SubcoreRegular" => 50, _ => 75 };
-        value *= condition;
-        if (part == device) charge = Math.Min(75, charge + value);
-        else { part = device; charge = value; }
+        charge = Rules.DeviceCharge(t.def.defName, condition, part == device ? charge : 0);
+        part = device;
         TraceLog.Event("device", pawn, $"item={TraceLog.Id(t)} device={device} condition={condition:R} charge={charge:R}");
     }
     private void AdvanceMemory(int delta)
@@ -122,7 +152,7 @@ public sealed partial class Processor
     private float Tool(Batch b, bool use)
     {
         var current = b.Current;
-        if (part == null || !Benefits || current.Food || current.Special || b.Item?.TryGetComp<CompExplosive>() != null) return 1;
+        if (part == null || !Benefits || (b.Item != null && Device(b.Item) != null) || current.Food || current.Special || b.Item?.TryGetComp<CompExplosive>() != null) return 1;
         float factor = part switch
         {
             "Pulse" when b.M.Kind == "Mixed" || b.Item?.def.costList?.Count > 1 => .75f,
@@ -192,7 +222,7 @@ public sealed partial class Processor
             if (v == (factor ? 1 : 0) || DefDatabase<StatDef>.GetNamedSilentFail(key) is not { } stat) return;
             (factor ? next.statFactors : next.statOffsets).Add(new StatModifier { stat = stat, value = v });
         }
-        float load = Rules.Slow(Load(pawn) / Capacity(pawn)) * (1 - .2f * Rank("Speed"));
+        float load = Rules.Slow(GrossLoad(pawn) / Capacity(pawn)) * (1 - .2f * Rank("Speed"));
         float waste = Read("Waste");
         Stat("MoveSpeed", (1 - load) * (1 - Math.Min(.1f, .04f * waste)), true);
         dirt += waste * delta / 10000f;

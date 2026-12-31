@@ -1,4 +1,3 @@
-using System.Reflection;
 namespace OmnivorousSlime;
 
 internal static partial class Bodies
@@ -7,14 +6,35 @@ internal static partial class Bodies
     internal static Hediff Holder(Pawn p) => Engulfed == null ? null : p.health?.hediffSet?.GetFirstHediffOfDef(Engulfed);
     internal static ThingOwner Inside(Pawn p) => (Holder(p) as IThingHolder)?.GetDirectlyHeldThings();
     internal static IEnumerable<Thing> List(Pawn p) => Inside(p)?.Cast<Thing>() ?? Enumerable.Empty<Thing>();
-    internal static float Mass(Pawn p)
+    internal static (float gross, float charged) Measure(Pawn p, Pawn candidate = null)
     {
-        float live = 0, other = 0;
-        foreach (var t in List(p))
-            if (t is Pawn) live += t.GetStatValue(StatDefOf.Mass);
-            else other += t.GetStatValue(StatDefOf.Mass) * t.stackCount;
-        return other + (live > 0 ? Math.Max(0, live - Symbiont.Extra(p)) : 0);
+        float gross = 0, flesh = 0;
+        float? allowance = null;
+        void Add(Thing t)
+        {
+            // RimWorld's Mass already includes clothing, equipment and inventory.
+            float kg = t.GetStatValue(StatDefOf.Mass) * t.stackCount;
+            gross += kg;
+            if (t is Pawn { Dead: false } live && (allowance ??= Symbiont.Extra(p)) > 0)
+                flesh += Math.Max(0, kg - MassUtility.GearAndInventoryMass(live));
+        }
+        foreach (var t in List(p)) Add(t);
+        if (candidate != null) Add(candidate);
+        return (gross, flesh > 0 ? Rules.ChargedMass(gross, flesh, allowance ?? 0) : gross);
     }
+    internal static float Mass(Pawn p) => Measure(p).charged;
+
+    // Check at the point of capture as well as when issuing the order. The
+    // target may have picked up gear, or the caster may have shrunk in flight.
+    internal static bool BeforeCapture(Hediff __instance, Thing __0, ref bool __result)
+    {
+        var p = __instance.pawn;
+        if (!Active(p) || __0 is not Pawn victim || Symbiont.Fits(p, victim, 1.2f)) return true;
+        TraceLog.Event("capture_blocked", p, $"target={TraceLog.Id(victim)} body={victim.BodySize:R} size={p.BodySize:R}");
+        __result = false;
+        return false;
+    }
+
     // A transformation can end with enough free mass but too little room for
     // an individual passenger. Do not eject an unrelated stack in that case.
     internal static bool ReleaseOversized(Pawn p)
@@ -34,6 +54,15 @@ internal static partial class Bodies
         TraceLog.Event("release", p, $"target={TraceLog.Id(t)} live={live} ok={ok}");
         return ok;
     }
+    internal static void ReleaseAll(Pawn p)
+    {
+        if (!p.Spawned || Inside(p) is not { } holder) return;
+        foreach (var t in holder.Cast<Thing>().ToArray())
+        {
+            bool ok = holder.TryDrop(t, p.Position, p.Map, ThingPlaceMode.Near, out _);
+            TraceLog.Event("gene_release", p, $"target={TraceLog.Id(t)} ok={ok}");
+        }
+    }
     internal static bool Capture(Pawn p, Thing target)
     {
         if (!target.Spawned || p.Map != target.Map || Engulfed == null) return false;
@@ -45,7 +74,9 @@ internal static partial class Bodies
     {
         if (!Active(__instance.pawn)) return;
         TraceLog.Event("capture", __instance.pawn, $"target={TraceLog.Id(__0)} ok={__result}");
-        if (!__result || __0 is not Pawn prey) return;
+        if (!__result) return;
+        if (__0 is Corpse) Ensure(__instance.pawn);
+        if (__0 is not Pawn prey) return;
         Ensure(__instance.pawn);
         var p = __instance.pawn;
         if (p.Spawned && (!Rules.FitsBody(p.BodySize, prey.BodySize) || Load(p) > 1.2f * Capacity(p) + .0001f))

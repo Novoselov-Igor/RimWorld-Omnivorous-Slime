@@ -20,7 +20,9 @@ def analyze(paths):
                 kind = row["event"]
                 stats = totals[key]
                 stats[kind] += 1
-                if kind == "error":
+                if (kind in {"error", "recovery_blocked", "missing_batch", "held_for_return"}
+                        or (kind == "unload" and row.get("returned") == "False")
+                        or (kind == "gene_release" and row.get("ok") == "False")):
                     warnings.append(f"{tag} {line.strip()}")
                 if kind == "store" and row.get("originalStack") != row.get("runtimeStack"):
                     stacks.add((row.get("item", "").split("#")[0], row.get("originalStack", "?"),

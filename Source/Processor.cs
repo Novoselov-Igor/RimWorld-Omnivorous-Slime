@@ -10,7 +10,7 @@ public sealed partial class Processor : Hediff, IThingHolder
     internal int burning;
     internal float tenebriteHours;
     internal float Mass => Queue.Sum(x => x.Weight);
-    internal Batch Next => Queue.OrderBy(x => x.Current.Priority).FirstOrDefault();
+    internal Batch Next => Queue.Where(x => !x.ReturnOnly).OrderBy(x => x.Current.Priority).FirstOrDefault();
     public Processor() => Contents = new ThingOwner<Thing>(this);
     public IThingHolder ParentHolder => pawn;
     public ThingOwner GetDirectlyHeldThings() => Contents;
@@ -23,21 +23,16 @@ public sealed partial class Processor : Hediff, IThingHolder
         base.ExposeData();
         Scribe_Deep.Look(ref Contents, "contents", this);
         if (Scribe.mode == LoadSaveMode.Saving)
-            foreach (var b in Queue) b.Index = b.Item == null ? -1 : Contents.IndexOf(b.Item);
-        Scribe_Collections.Look(ref Queue, "queue", LookMode.Deep);
-        if (Scribe.mode == LoadSaveMode.PostLoadInit)
         {
-            Queue ??= new();
-            Queue.RemoveAll(b => b.Index >= Contents.Count);
+            Queue.RemoveAll(b => b.Item != null && !Contents.Contains(b.Item));
             foreach (var b in Queue)
             {
-                if (b.Index < 0) continue;
-                b.Item = Contents[b.Index];
-                // 0.2.0 stored only the remaining material value of packed buildings.
-                if (b.Initial < 0 && b.M.Parts == null && b.Item is MinifiedThing { InnerThing: Building building })
-                    b.M = b.M with { Nutrition = Corrosion.Parts(building, pawn, true).Sum(x => x.Nutrition) };
+                b.Index = b.Item == null ? -1 : Contents.IndexOf(b.Item);
+                b.ItemId = b.Item?.thingIDNumber ?? -1;
             }
         }
+        Scribe_Collections.Look(ref Queue, "queue", LookMode.Deep);
+        if (Scribe.mode == LoadSaveMode.PostLoadInit) RestoreQueue();
         State();
         if (Scribe.mode == LoadSaveMode.PostLoadInit || Scribe.mode == LoadSaveMode.Saving)
         {
@@ -51,13 +46,21 @@ public sealed partial class Processor : Hediff, IThingHolder
     internal bool Store(Thing t, int count, Material m)
     {
         if (count < 1 || t.Destroyed || count > t.stackCount) return false;
-        Thing piece = t.holdingOwner != null ? t.holdingOwner.Take(t, count) : t.SplitOff(count);
-        if (piece == null) return false;
-        if (piece.Spawned) piece.DeSpawn();
-        if (!Contents.TryAdd(piece, false))
+        Thing piece;
+        if (t.holdingOwner is { } holder && holder.Owner is not Map)
         {
-            if (pawn.Spawned) GenPlace.TryPlaceThing(piece, pawn.Position, pawn.Map, ThingPlaceMode.Near);
-            return false;
+            if (holder == Contents || holder.TryTransferToContainer(t, Contents, count, out piece, false) <= 0) return false;
+        }
+        else
+        {
+            piece = t.SplitOff(count);
+            if (piece == null) return false;
+            if (piece.Spawned) piece.DeSpawn();
+            if (!Contents.TryAdd(piece, false))
+            {
+                ReturnItem(pawn, piece);
+                return false;
+            }
         }
         var batch = new Batch { Item = piece, M = m };
         Queue.Add(batch);
@@ -89,11 +92,6 @@ public sealed partial class Processor : Hediff, IThingHolder
         TraceLog.State(pawn, "spit", this);
         return true;
     }
-    private void Empty()
-    {
-        if (pawn.MapHeld != null) Contents.TryDropAll(pawn.PositionHeld, pawn.MapHeld, ThingPlaceMode.Near);
-        Queue.RemoveAll(b => b.Item != null && !Contents.Contains(b.Item));
-    }
     public override void Notify_PawnDied(DamageInfo? dinfo, Hediff culprit = null)
     {
         TraceLog.State(pawn, "carrier_died", this);
@@ -113,13 +111,19 @@ public sealed partial class Processor : Hediff, IThingHolder
         Queue.RemoveAll(b => b.Item != null && !Contents.Contains(b.Item));
         if (!Active(pawn))
         {
-            if (pawn.genes?.GetGene(OS_Absorption) == null && pawn.Spawned) Empty();
+            if (pawn.genes?.GetGene(OS_Absorption) == null)
+            {
+                if (Contents.Count > 0 || Queue.Count > 0) Empty();
+                if (pawn.Spawned) Bodies.ReleaseAll(pawn);
+            }
             stage = new HediffStage();
             return;
         }
         bool oversized = false;
         if (pawn.Spawned)
         {
+            if (Queue.Any(b => b.ReturnOnly))
+                Queue.RemoveAll(b => b.ReturnOnly && ReturnItem(pawn, b.Item));
             Hazards.Update(this, ticks);
             if (pawn.Dead) return;
             oversized = Bodies.ReleaseOversized(pawn);
@@ -175,7 +179,10 @@ public sealed partial class Processor : Hediff, IThingHolder
         float excess = Load(pawn) - Capacity(pawn) * 1.2f;
         if (excess <= .0001f) return;
         TraceLog.Event("overload", pawn, $"kgOver={excess:0.#####}");
-        if (Spit() || Bodies.Release(pawn, false)) return;
+        // No free cell is a temporary failure. Don't release a passenger
+        // just because there was no place for the first stack.
+        if (Queue.Any(b => b.Item != null)) { Spit(); return; }
+        if (Bodies.List(pawn).Any(t => t is not Pawn)) { Bodies.Release(pawn, false); return; }
         // Already dissolved structure material has no physical Thing. Discard
         // only the excess slurry, without minting resources or awarding biomass.
         if (Queue.LastOrDefault(b => b.Item == null) is { } slurry)
@@ -228,7 +235,7 @@ public sealed partial class Processor : Hediff, IThingHolder
     }
 
     internal float Duration(Batch b) => b.Current.Hours * b.WorkingShare *
-        Rules.Rate((Load(pawn) - b.M.Weight * .5f) / Capacity(pawn)) / Math.Max(.01f, pawn.BodySize) * Tool(b, false);
+        Rules.Rate((GrossLoad(pawn) - b.M.Weight * .5f) / Capacity(pawn)) / Math.Max(.01f, pawn.BodySize) * Tool(b, false);
 
     internal float RemainingHours(Batch b, float load, float capacity)
     {

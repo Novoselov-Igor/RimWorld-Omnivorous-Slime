@@ -21,7 +21,8 @@ public sealed class DigesterTab : ITab
     {
         if (SelThing is not Pawn p || !Active(p)) return;
         var s = Get(p);
-        float cap = Capacity(p), kg = Load(p);
+        var held = Bodies.Measure(p);
+        float cap = Capacity(p), kg = (s?.Mass ?? 0) + held.charged;
         var g = SlimePatches.Reserve(p);
         var f = p.needs?.food;
         float max = g == null ? 0 : SlimePatches.Limit(g);
@@ -63,16 +64,26 @@ public sealed class DigesterTab : ITab
             }
         }
         else if (Widgets.ButtonText(new Rect(16, 203, 146, 32), T("Поглотить", "Swallow"))) Controls.Target(p);
-        if (Widgets.ButtonText(new Rect(168, 203, 157, 32), T("Выплюнуть вещь", "Spit out item")) && s?.Spit() != true && !Bodies.Release(p, false))
-            Reject(T("Нет целых предметов", "No intact items"), p);
-        if (Widgets.ButtonText(new Rect(331, 203, 163, 32), T("Выпустить живого", "Release live prey")) && !Bodies.Release(p, true))
-            Reject(T("Нет живой добычи", "No live prey"), p);
+        if (Widgets.ButtonText(new Rect(168, 203, 157, 32), T("Выплюнуть вещь", "Spit out item")))
+        {
+            bool item = s?.Queue.Any(b => b.Item != null) == true;
+            if (!item && !bodies.Any(t => t is not Pawn)) Reject(T("Нет целых предметов", "No intact items"), p);
+            else if (!(item ? s.Spit() : Bodies.Release(p, false))) Reject(T("Нет места для предмета", "No room to drop the item"), p);
+        }
+        if (Widgets.ButtonText(new Rect(331, 203, 163, 32), T("Выпустить живого", "Release live prey")))
+        {
+            if (!bodies.Any(t => t is Pawn)) Reject(T("Нет живой добычи", "No live prey"), p);
+            else if (!Bodies.Release(p, true)) Reject(T("Нет места для выпуска", "No room to release the pawn"), p);
+        }
         var rows = new List<string>();
+        if (held.gross > held.charged)
+            rows.Add(T("Льгота симбионта", "Symbiont allowance") + $"  −{held.gross - held.charged:0.##} kg  ·  " +
+                T("Фактическая масса", "Actual load") + $"  {kg + held.gross - held.charged:0.##} kg");
         foreach (var t in bodies) rows.Add($"• {t.LabelCap}   ·   {t.GetStatValue(StatDefOf.Mass):0.##} kg");
         if (s != null)
         {
             var next = s.Next;
-            float remainingLoad = kg;
+            float remainingLoad = (s?.Mass ?? 0) + held.gross;
             float wait = 0;
             float hourly = (f?.FoodFallPerTick ?? 0) * 2500;
             var forecast = g == null || f == null ? default :
@@ -85,13 +96,18 @@ public sealed class DigesterTab : ITab
                 string total = T("В очереди", "Queued");
                 rows.Add($"{total}  ·  +{expected:0.####} BM  ·  +{expected / 6:P2}");
             }
-            foreach (var b in s.Queue.OrderBy(b => b.M.Priority))
+            foreach (var b in s.Queue.OrderBy(b => b.Current.Priority))
             {
                 string label = b.Item?.Label ?? DefDatabase<ThingDef>.GetNamedSilentFail(b.M.Name)?.label ?? b.M.Name;
+                if (b.ReturnOnly)
+                {
+                    rows.Add("• " + label + T(" · ожидает возврата", " · pending return"));
+                    continue;
+                }
                 string prefix = (b == next ? "▶ " : "• ") + (b.Danger ? "⚠ " : "");
                 rows.Add(prefix + label + "   " + (b == next ? b.UnitProgress.ToString("P0") : "") + Hazards.Timer(b.Item));
-                if (b.Item is { } item && (item is GeneSetHolderBase || item.def.IsWeapon || item.def.defName.StartsWith("Subcore")))
-                    rows.Add("    " + (p.genes.HasActiveGene(OS_Assimilation) ? Processor.Preview(item) : T("Ассимиляция неактивна", "Assimilation inactive")));
+                if (b.Item is { } item && Processor.HasPreview(item))
+                    foreach (string line in Processor.Preview(p, item, b.Condition)) rows.Add("    " + line);
                 if (b.M.Parts != null)
                 {
                     var current = b.Current;

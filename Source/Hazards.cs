@@ -78,7 +78,7 @@ internal static class Hazards
     internal static void Trigger(Processor s)
     {
         bool changed = false;
-        foreach (var b in s.Queue.Where(b => b.Danger && b.Item != null && !Armed(b.Item)))
+        foreach (var b in s.Queue.Where(b => !b.ReturnOnly && b.Danger && b.Item != null && !Armed(b.Item)))
         {
             if (b.M.Name == "BOR_Neutronium") State.deadlines[b.Item] = Find.TickManager.TicksGame + 600;
             else b.Item.TryGetComp<CompExplosive>()?.StartWick(s.pawn);
@@ -93,6 +93,7 @@ internal static class Hazards
         if (s.burning >= 180) Trigger(s);
         foreach (var b in s.Queue.ToArray())
         {
+            if (b.ReturnOnly) continue;
             if (b.Item?.TryGetComp<CompExplosive>() is not { wickStarted: true } c) continue;
             for (int i = 0; i < ticks && c.wickStarted && !b.Item.Destroyed && s.pawn.Spawned && s.Contents.Contains(b.Item); i++) c.CompTick();
         }

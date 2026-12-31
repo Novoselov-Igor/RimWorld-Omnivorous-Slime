@@ -136,9 +136,10 @@ internal static class TraceLog
             var g = SlimePatches.Reserve(p);
             var food = p.needs?.food;
             var b = s?.Next;
+            var held = Bodies.Measure(p);
             FlushPending(p);
             float goal = g == null ? 0 : SlimePatches.Goal(g);
-            Event(reason, p, $"size={p.BodySize:R} kg={s?.Mass ?? 0:0.####} bodies={Bodies.Mass(p):0.####} capacity={Capacity(p):0.####} bm={g?.Value * 6:R} goal={goal * 6:R} food={food?.CurLevel:R} stomach={food?.MaxLevel:R} queue={s?.Queue.Count ?? 0} next={Id(b?.Item)} part={b?.Current.Name} count={b?.Count} progress={b?.Progress:0.####} hp={b?.Item?.HitPoints} phase={b?.Phase} paidFraction={b?.Released:0.######} remaining={b?.RemainingYield:0.######}");
+            Event(reason, p, $"size={p.BodySize:R} kg={s?.Mass ?? 0:0.####} bodies={held.charged:0.####} grossBodies={held.gross:0.####} capacity={Capacity(p):0.####} bm={g?.Value * 6:R} goal={goal * 6:R} food={food?.CurLevel:R} stomach={food?.MaxLevel:R} queue={s?.Queue.Count ?? 0} next={Id(b?.Item)} part={b?.Current.Name} count={b?.Count} progress={b?.Progress:0.####} hp={b?.Item?.HitPoints} phase={b?.Phase} paidFraction={b?.Released:0.######} remaining={b?.RemainingYield:0.######}");
         }
         catch (Exception e) { Error("snapshot", e); }
     }

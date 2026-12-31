@@ -33,7 +33,8 @@ internal static class Controls
         try
         {
             h.Patch(AccessTools.Method(AccessTools.TypeByName("BigAndSmall.EngulfHediff"), "Engulf"),
-            postfix: new HarmonyMethod(typeof(Bodies), nameof(Bodies.Limit)));
+                prefix: new HarmonyMethod(typeof(Bodies), nameof(Bodies.BeforeCapture)),
+                postfix: new HarmonyMethod(typeof(Bodies), nameof(Bodies.Limit)));
         }
         catch (Exception e) { Verse.Log.Error("[Omnivorous Slime] Prey mass check: " + e); }
         Bodies.Install(h);
@@ -85,7 +86,18 @@ internal static class Controls
     internal static void Target(Pawn p)
     {
         TraceLog.Event("targeting", p);
-        Find.Targeter.BeginTargeting(Targets(p), x => Order(p, x.Thing), p);
+        Find.Targeter.BeginTargeting(Targets(p), x => Order(p, x.Thing), null, null, p,
+            onGuiAction: x =>
+            {
+                if (x.Thing is not { } item || !Processor.HasPreview(item)) return;
+                string tip = string.Join("\n", Processor.Preview(p, item));
+                const float width = 266;
+                float height = Text.CalcHeight(tip, width - 16) + 10;
+                var pos = GenUI.GetMouseAttachedWindowPos(width, height + 40);
+                var rect = new Rect(pos.x, pos.y + 40, width, height);
+                Widgets.DrawBoxSolid(rect, new Color(.07f, .10f, .13f, .96f));
+                Widgets.Label(rect.ContractedBy(5), tip);
+            });
     }
     static void FoodPriority(Pawn __0, ref float __result)
     {
@@ -145,8 +157,8 @@ internal static class Controls
             inner.questTags?.Count > 0 || (inner is IThingHolder owner && owner.GetDirectlyHeldThings()?.Count > 0) ||
             inner.AllComps?.OfType<IThingHolder>().Any(x => x.GetDirectlyHeldThings()?.Count > 0) == true))
             return T("Проверьте содержимое постройки", "Check the contents first");
-        if (t.questTags?.Count > 0 || !t.def.destroyable || t is IThingHolder holder && t is not Corpse and not MinifiedThing &&
-            holder.GetDirectlyHeldThings()?.Count > 0) return T("Защищённый объект", "Protected object");
+        if (t.questTags?.Count > 0 || !t.def.destroyable || t is not Corpse and not MinifiedThing &&
+            Bodies.HasCargo(t)) return T("Защищённый объект", "Protected object");
         if (t is Building b && !Corrosion.Allowed(p, b)) return T("Нельзя разъесть", "Cannot dissolve");
         if (t is not Building && !Item(t)) return T("Неподходящая цель", "Invalid target");
         if (t is not Building && Rules.Fit(1.2f * Capacity(p) - Load(p), Material.For(t, p).Weight, 1) == 0)
@@ -207,8 +219,7 @@ internal static class Controls
         n = Rules.Fit(cap * 1.2f - load, m.Weight, t.def.IsDrug ? 1 : t.stackCount);
         bool over = load + n * m.Weight > cap + .0001f;
         bool risk = t.TryGetComp<CompExplosive>() != null || m.Name == "BOR_Neutronium";
-        bool unique = t.def.defName.Contains("NeuralStack") || t.def.defName.EndsWith("Bladelink") ||
-            t.def.defName is "Mechlink" or "AC_ArchotechStack";
+        bool unique = Bodies.Unique(t);
         if (!over && !risk && !unique && !m.Tenebrite)
         {
             Issue();
@@ -219,8 +230,7 @@ internal static class Controls
         if (risk) text += T("\nВзрывоопасно! ", "\nExplosive! ") + t.TryGetComp<CompExplosive>()?.Props.explosiveDamageType?.label;
         if (m.Tenebrite) text += T("\nРиск тенебрального психоза.", "\nTenebral psychosis risk.");
         if (!m.Food) text += T("\nВремя на пустой желудок, ч ≈ ", "\nTime if empty, hours ≈ ") + (m.Hours * n * (1 + .25f * n * m.Weight / cap) / p.BodySize).ToString("0.##");
-        if (t is GeneSetHolderBase || t.def.IsWeapon || t.def.defName.StartsWith("Subcore"))
-            text += "\n" + (p.genes.HasActiveGene(OS_Assimilation) ? Processor.Preview(t) : T("Ассимиляция неактивна", "Assimilation inactive"));
+        if (Processor.HasPreview(t)) text += "\n" + string.Join("\n", Processor.Preview(p, t));
         if (unique)
             text += T("\nУникальный предмет и его данные будут уничтожены!", "\nThe unique item and its data will be destroyed!");
         Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(text, Issue, true));
@@ -239,7 +249,10 @@ public sealed class SwallowProvider : FloatMenuOptionProvider
         if (!Active(p) || !(Controls.Item(t) || t is Building && p.genes.HasActiveGene(OS_Corrosion))) return null;
         var reason = Controls.Blocked(p, t);
         string label = (t is Building ? T("Присосаться", "Dissolve") : T("Поглотить", "Swallow")) + " · " + t.Label;
-        return reason == null ? new FloatMenuOption(label, () => Controls.Order(p, t)) : new FloatMenuOption(label + " (" + reason + ")", null);
+        if (reason != null) return new FloatMenuOption(label + " (" + reason + ")", null);
+        var option = new FloatMenuOption(label, () => Controls.Order(p, t));
+        if (Processor.HasPreview(t)) option.tooltip = new TipSignal(string.Join("\n", Processor.Preview(p, t)));
+        return option;
     }
 }
 
