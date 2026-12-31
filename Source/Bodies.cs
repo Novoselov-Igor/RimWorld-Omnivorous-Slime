@@ -23,13 +23,16 @@ internal static partial class Bodies
         float size = p.BodySize;
         var prey = holder.OfType<Pawn>().LastOrDefault(v => !v.Dead && !Rules.FitsBody(size, v.BodySize));
         if (prey == null) return false;
-        holder.TryDrop(prey, p.Position, p.Map, ThingPlaceMode.Near, out _);
+        bool released = holder.TryDrop(prey, p.Position, p.Map, ThingPlaceMode.Near, out _);
+        TraceLog.Event("oversized", p, $"prey={TraceLog.Id(prey)} size={size:R} released={released}");
         return true;
     }
     internal static bool Release(Pawn p, bool live)
     {
         var t = List(p).LastOrDefault(t => (t is Pawn) == live);
-        return t != null && p.Spawned && Inside(p).TryDrop(t, p.Position, p.Map, ThingPlaceMode.Near, out _);
+        bool ok = t != null && p.Spawned && Inside(p).TryDrop(t, p.Position, p.Map, ThingPlaceMode.Near, out _);
+        TraceLog.Event("release", p, $"target={TraceLog.Id(t)} live={live} ok={ok}");
+        return ok;
     }
     internal static bool Capture(Pawn p, Thing target)
     {
@@ -40,7 +43,9 @@ internal static partial class Bodies
     }
     internal static void Limit(Hediff __instance, Thing __0, ref bool __result)
     {
-        if (!__result || __0 is not Pawn prey || !Active(__instance.pawn)) return;
+        if (!Active(__instance.pawn)) return;
+        TraceLog.Event("capture", __instance.pawn, $"target={TraceLog.Id(__0)} ok={__result}");
+        if (!__result || __0 is not Pawn prey) return;
         Ensure(__instance.pawn);
         var p = __instance.pawn;
         if (p.Spawned && (!Rules.FitsBody(p.BodySize, prey.BodySize) || Load(p) > 1.2f * Capacity(p) + .0001f))

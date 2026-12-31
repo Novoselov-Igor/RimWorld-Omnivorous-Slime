@@ -4,12 +4,13 @@ public sealed partial class Processor : Hediff, IThingHolder
 {
     internal ThingOwner<Thing> Contents;
     internal List<Batch> Queue = new();
-    private int elapsed;
+    private int elapsed, traceTicks;
+    private Batch traced;
     internal float damageHeld;
     internal int burning;
     internal float tenebriteHours;
     internal float Mass => Queue.Sum(x => x.Weight);
-    internal Batch Next => Queue.OrderBy(x => x.M.Priority).FirstOrDefault();
+    internal Batch Next => Queue.OrderBy(x => x.Current.Priority).FirstOrDefault();
     public Processor() => Contents = new ThingOwner<Thing>(this);
     public IThingHolder ParentHolder => pawn;
     public ThingOwner GetDirectlyHeldThings() => Contents;
@@ -33,11 +34,18 @@ public sealed partial class Processor : Hediff, IThingHolder
                 if (b.Index < 0) continue;
                 b.Item = Contents[b.Index];
                 // 0.2.0 stored only the remaining material value of packed buildings.
-                if (b.Initial < 0 && b.Item is MinifiedThing { InnerThing: Building building })
+                if (b.Initial < 0 && b.M.Parts == null && b.Item is MinifiedThing { InnerThing: Building building })
                     b.M = b.M with { Nutrition = Corrosion.Parts(building, pawn, true).Sum(x => x.Nutrition) };
             }
         }
         State();
+        if (Scribe.mode == LoadSaveMode.PostLoadInit || Scribe.mode == LoadSaveMode.Saving)
+        {
+            TraceLog.FlushPending(pawn);
+            TraceLog.Event(Scribe.mode == LoadSaveMode.Saving ? "save" : "load", pawn,
+                $"queue={Queue.Count} objects={Contents.Count} kg={Mass:0.####}");
+            if (TraceLog.Enabled) foreach (var b in Queue.Take(20)) TraceLog.Item(pawn, b, "saved_batch");
+        }
     }
 
     internal bool Store(Thing t, int count, Material m)
@@ -51,7 +59,10 @@ public sealed partial class Processor : Hediff, IThingHolder
             if (pawn.Spawned) GenPlace.TryPlaceThing(piece, pawn.Position, pawn.Map, ThingPlaceMode.Near);
             return false;
         }
-        Queue.Add(new Batch { Item = piece, M = m });
+        var batch = new Batch { Item = piece, M = m };
+        Queue.Add(batch);
+        TraceLog.Item(pawn, batch, "store");
+        TraceLog.State(pawn, "stored", this);
         return true;
     }
 
@@ -68,8 +79,14 @@ public sealed partial class Processor : Hediff, IThingHolder
         var b = Queue.Where(x => Hazards.Armed(x.Item)).OrderBy(x => Hazards.Remaining(x.Item)).FirstOrDefault() ??
               Queue.LastOrDefault(x => x.Item != null);
         if (b == null || !pawn.Spawned) return false;
-        if (!Contents.TryDrop(b.Item, pawn.Position, pawn.Map, ThingPlaceMode.Near, out Thing _)) return false;
+        TraceLog.Item(pawn, b, "spit_attempt");
+        if (!Contents.TryDrop(b.Item, pawn.Position, pawn.Map, ThingPlaceMode.Near, out Thing _))
+        {
+            TraceLog.Event("spit_failed", pawn);
+            return false;
+        }
         Queue.Remove(b);
+        TraceLog.State(pawn, "spit", this);
         return true;
     }
     private void Empty()
@@ -79,6 +96,7 @@ public sealed partial class Processor : Hediff, IThingHolder
     }
     public override void Notify_PawnDied(DamageInfo? dinfo, Hediff culprit = null)
     {
+        TraceLog.State(pawn, "carrier_died", this);
         Empty();
         base.Notify_PawnDied(dinfo, culprit);
     }
@@ -108,6 +126,16 @@ public sealed partial class Processor : Hediff, IThingHolder
             if (!oversized) Bodies.Update(this, ticks);
             if (pawn.Dead) return;
         }
+        if (TraceLog.Enabled && Queue.Count > 0)
+        {
+            traceTicks += ticks;
+            if (Next != traced || traceTicks >= 1250)
+            {
+                TraceLog.State(pawn, Next != traced ? "active" : "progress", this);
+                traceTicks = 0;
+                traced = Next;
+            }
+        }
         float hours = ticks / 2500f;
         for (int i = 0; i < 128 && hours > 0 && Next is { } b; i++)
         {
@@ -116,13 +144,25 @@ public sealed partial class Processor : Hediff, IThingHolder
             float used = Math.Min(hours, Math.Max(0, 1 - b.Progress) * duration);
             b.Progress += used / duration;
             hours -= used;
-            if (b.M.Name == "BOR_Tenebrite") Hazards.Expose(pawn, used);
+            if (b.Current.Name == "BOR_Tenebrite") Hazards.Expose(pawn, used);
             if (b.Progress < .999999f)
             {
                 DigestPartial(b);
                 break;
             }
+            if (b.MoreParts)
+            {
+                DigestPartial(b);
+                Tool(b, true);
+                b.Progress = 0;
+                b.Phase++;
+                TraceLog.Item(pawn, b, "phase");
+                continue;
+            }
+            bool traceEnd = TraceLog.Enabled && (b.M.Food || (b.Item != null && b.Count == 1 && (b == traced || b.M.Parts != null)));
+            if (traceEnd) TraceLog.Item(pawn, b, "finishing");
             Complete(b);
+            if (traceEnd || (TraceLog.Enabled && Queue.Count == 0)) TraceLog.State(pawn, "completed", this);
             if (pawn.Dead) break;
         }
         if (pawn.Dead) return;
@@ -133,7 +173,9 @@ public sealed partial class Processor : Hediff, IThingHolder
     private void ClearOverload()
     {
         float excess = Load(pawn) - Capacity(pawn) * 1.2f;
-        if (excess <= .0001f || Spit() || Bodies.Release(pawn, false)) return;
+        if (excess <= .0001f) return;
+        TraceLog.Event("overload", pawn, $"kgOver={excess:0.#####}");
+        if (Spit() || Bodies.Release(pawn, false)) return;
         // Already dissolved structure material has no physical Thing. Discard
         // only the excess slurry, without minting resources or awarding biomass.
         if (Queue.LastOrDefault(b => b.Item == null) is { } slurry)
@@ -164,7 +206,7 @@ public sealed partial class Processor : Hediff, IThingHolder
     {
         if (Wear.Subject(b.Item, b.M) == null) return;
         float initial = b.Condition;
-        float delta = Rules.Payout(initial, b.Released, b.Progress, true);
+        float delta = Rules.Payout(initial, b.Released, Math.Min(.999999f, b.UnitProgress), true);
         if (delta <= 0) return;
         // A stack shares one HP value. Only the current unit may be damaged.
         if (b.Count > 1)
@@ -185,8 +227,17 @@ public sealed partial class Processor : Hediff, IThingHolder
         Credit(b.M.Nutrition * delta);
     }
 
-    internal float Duration(Batch b) => b.M.Hours * Rules.Rate((Load(pawn) - b.M.Weight * .5f) / Capacity(pawn)) /
-        Math.Max(.01f, pawn.BodySize) * Tool(b, false);
+    internal float Duration(Batch b) => b.Current.Hours * b.WorkingShare *
+        Rules.Rate((Load(pawn) - b.M.Weight * .5f) / Capacity(pawn)) / Math.Max(.01f, pawn.BodySize) * Tool(b, false);
+
+    internal float RemainingHours(Batch b, float load, float capacity)
+    {
+        float work = b.Current.Hours * (1 - b.Progress) * Tool(b, false);
+        if (b.M.Parts != null)
+            for (int i = b.Phase + 1; i < b.M.Parts.Length; i++) work += b.M.Parts[i].Hours;
+        work = work * b.WorkingShare + (b.Count - 1) * b.M.Hours;
+        return work * Rules.Rate((load - b.Weight * .5f) / capacity) / Math.Max(.01f, pawn.BodySize);
+    }
     internal void Credit(float amount)
     {
         if (amount <= 0 || pawn.needs?.food is not { } food) return;
@@ -197,6 +248,7 @@ public sealed partial class Processor : Hediff, IThingHolder
     {
         b.Progress = 0;
         Tool(b, true);
+        b.Phase = 0;
         var m = b.M;
         if (b.Item == null)
         {
@@ -221,18 +273,23 @@ public sealed partial class Processor : Hediff, IThingHolder
                 Controls.Finishing = t;
                 float n = t.Ingested(pawn, Math.Max(.001f, m.Nutrition));
                 if (pawn.needs?.food is { } food) food.CurLevel += n;
+                TraceLog.Event("ingested", pawn, $"item={TraceLog.Id(t)} predicted={m.Nutrition:R} sent={n:R}");
             }
             finally { Controls.Finishing = null; }
             return;
         }
-        if (t is MinifiedThing mini && mini.InnerThing is Building building)
+        if (!m.Food)
         {
             Credit(payout);
-            foreach (var part in Corrosion.Parts(building, pawn, true)) Residue(part.Scale(condition));
+            var parts = m.Parts;
+            if (parts == null && t is MinifiedThing { InnerThing: Building building })
+                parts = Corrosion.Parts(building, pawn, true).ToArray();
+            if (parts != null)
+                foreach (var part in parts) Residue(part.Scale(condition));
+            else Residue(m.Scale(condition));
         }
-        else
+        if (t is not MinifiedThing)
         {
-            if (!m.Food) { Credit(payout); Residue(m.Scale(condition)); }
             Learn(t, condition);
             Symbiont.Sample(pawn, t);
         }

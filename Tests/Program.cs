@@ -244,3 +244,55 @@ for (int max = 1; max <= 250; max++)
     Equal(paid + Rules.Payout(Rules.Available(hp, max, ceiling), 0, 1, true), start);
 }
 Console.WriteLine("OK: single-unit yield, partial digestion, resume, ejection and repair");
+
+var worldDefs = new System.Xml.XmlDocument();
+worldDefs.LoadXml("""
+<Defs>
+  <ThingDef Name="ResourceBase" Abstract="True"><stackLimit>75</stackLimit></ThingDef>
+  <ThingDef Name="Ore" ParentName="ResourceBase" Abstract="True"/>
+  <ThingDef ParentName="Ore"><defName>OE_Mythril</defName></ThingDef>
+  <ThingDef ParentName="ResourceBase"><defName>AC_Pearl</defName><stackLimit>50</stackLimit></ThingDef>
+  <ThingDef><defName>Single</defName></ThingDef>
+  <ThingDef Name="Cycle" ParentName="Cycle"><defName>Broken</defName></ThingDef>
+</Defs>
+""");
+Require(StackLimits.Capture(worldDefs) == 3, "Only resolvable stack limits");
+worldDefs.SelectSingleNode("//stackLimit").InnerText = "900";
+Require(StackLimits.Resolve("OE_Mythril", 900) == 75, "Preserve inherited value before warehouse patch");
+Require(StackLimits.Resolve("AC_Pearl", 500) == 50, "Explicit local value");
+Require(StackLimits.Resolve("Single", 50) == 1, "Implicit default");
+Require(StackLimits.Resolve("Broken", 6) == 6, "Use resolved def if template is broken");
+Require(StackLimits.Resolve("BOR_Neutronium", 99999) == 5000, "Known fallback");
+Equal(Rules.Yield(.01f, StackLimits.Resolve("OE_Mythril", 900), false) * 75, .03f);
+Equal(Rules.Yield(18, 1, false), 20 * Rules.Yield(.9f, 75, false));
+
+var scratch = Directory.CreateTempSubdirectory("slime-tests-");
+try
+{
+    var log = Path.Combine(scratch.FullName, "slime.log");
+    using (var trace = new TraceFile(log, 256))
+        for (int n = 0; n < 100; n++) trace.Write($"event=check seq={n} first\r\nsecond", n % 5 == 0);
+    Require(scratch.GetFiles().Length == 2 && scratch.GetFiles().All(f => f.Length <= 256), "Bounded rotation");
+    Require(File.ReadAllLines(log).Last().Contains("seq=99") &&
+        File.ReadAllLines(log + ".1").All(x => x.Contains("event=check")), "Newest events and one row per entry");
+}
+finally { scratch.Delete(true); }
+Console.WriteLine("OK: stack inheritance before patches, chunk yield, log rotation and flush");
+
+foreach (var (start, goal, hunger) in new[] { (1f, 4f, 20f), (3.9f, 4f, 20f), (1f, 1f, 19f), (4f, 4f, 20f) })
+{
+    var meter = new Metabolism.Meter();
+    float value = start, food = hunger;
+    double lost = 0;
+    for (int i = 0; i < 5000; i++)
+    {
+        var move = meter.Move(value, goal, 4, food, 20, .03f / 5000, 0);
+        value = move.value;
+        food += move.sent;
+        lost += move.lost;
+    }
+    Equal((value - start) * 6 + (food - hunger) + (float)lost, .03f);
+    Equal((float)lost, start == 4 ? .03f : 0);
+    Equal(meter.Move(value, goal, 4, food, 20, 0, 0).lost, 0);
+}
+Console.WriteLine("OK: 5000 individual credits to biomass, stomach and overflow");

@@ -96,12 +96,14 @@ public sealed partial class Processor
         {
             memory.TryGetValue(key, out int n);
             if (t is not Xenogerm || n == 0) memory[key] = Math.Min(6, n + 1);
+            TraceLog.Event("assimilation", pawn, $"item={TraceLog.Id(t)} group={key} before={n} after={memory[key]}");
         }
         if (Device(t) is not { } device) return;
         float value = t.def.defName switch { "SubcoreBasic" => 25, "SubcoreRegular" => 50, _ => 75 };
         value *= condition;
         if (part == device) charge = Math.Min(75, charge + value);
         else { part = device; charge = value; }
+        TraceLog.Event("device", pawn, $"item={TraceLog.Id(t)} device={device} condition={condition:R} charge={charge:R}");
     }
     private void AdvanceMemory(int delta)
     {
@@ -119,22 +121,25 @@ public sealed partial class Processor
     }
     private float Tool(Batch b, bool use)
     {
-        if (part == null || !Benefits || b.M.Food || b.M.Special || b.Item?.TryGetComp<CompExplosive>() != null) return 1;
+        var current = b.Current;
+        if (part == null || !Benefits || current.Food || current.Special || b.Item?.TryGetComp<CompExplosive>() != null) return 1;
         float factor = part switch
         {
             "Pulse" when b.M.Kind == "Mixed" || b.Item?.def.costList?.Count > 1 => .75f,
-            "Lance" when b.M.K > 1 => (1 + b.M.K) / (2 * b.M.K),
-            "Blade" when b.M.Kind is "Organic" or "Leathery" => .6f,
-            "Plasma" when b.M.Kind == "Metallic" && !Queue.Any(x => x.Danger) => .6f,
-            "Hammer" when b.M.Kind == "Stony" => .6f,
+            "Lance" when current.K > 1 => (1 + current.K) / (2 * current.K),
+            "Blade" when current.Kind is "Organic" or "Leathery" => .6f,
+            "Plasma" when current.Kind == "Metallic" && !Queue.Any(x => x.Danger) => .6f,
+            "Hammer" when current.Kind == "Stony" => .6f,
             _ => 1
         };
-        float portion = Math.Min(charge, b.M.Weight);
+        float weight = Math.Max(.000001f, current.Weight * b.WorkingShare);
+        float portion = Math.Min(charge, weight);
         if (use && factor < 1 && (charge -= portion) <= 0) part = null;
-        return 1 - (1 - factor) * portion / b.M.Weight;
+        return 1 - (1 - factor) * portion / weight;
     }
     private void Residue(Material m)
     {
+        if (m.Weight <= 0) return;
         var tick = Find.TickManager.TicksGame;
         void Add(string key, float amount)
         {

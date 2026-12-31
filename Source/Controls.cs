@@ -82,8 +82,11 @@ internal static class Controls
         mapObjectTargetsMustBeAutoAttackable = false,
         validator = info => info.Thing is { } t && t != p && (Item(t) || t is Pawn or Building)
     };
-    internal static void Target(Pawn p) =>
+    internal static void Target(Pawn p)
+    {
+        TraceLog.Event("targeting", p);
         Find.Targeter.BeginTargeting(Targets(p), x => Order(p, x.Thing), p);
+    }
     static void FoodPriority(Pawn __0, ref float __result)
     {
         if (__result <= 0 || !Active(__0)) return;
@@ -127,6 +130,7 @@ internal static class Controls
         count = Math.Min(count, Math.Min(t.stackCount, limit > 0 ? limit : int.MaxValue));
         bool ordered = p.CurJob?.playerForced == true;
         int n = Rules.FitMeal(Capacity(p), Load(p), m.Weight, count, ordered);
+        TraceLog.Event("meal", p, $"item={TraceLog.Id(t)} forced={ordered} requested={count} accepted={n} nutrition={m.Nutrition:R}");
         if (n > 0) Ensure(p).Store(t, n, m);
         else if (ordered) Reject(T("Переработчик заполнен", "Digester is full"), p);
         __result = 0;
@@ -152,11 +156,17 @@ internal static class Controls
     }
     internal static void Order(Pawn p, Thing t)
     {
+        TraceLog.Event("order", p, $"target={TraceLog.Id(t)}");
         if (t is Pawn victim)
         {
             var a = p.abilities?.GetAbility(DefDatabase<AbilityDef>.GetNamed("BS_SlimeEngulf_New"));
             if (a == null || !p.Drafted) { Reject(T("Для захвата живой цели призовите слизь на службу", "Draft the slime to engulf live prey"), p); return; }
-            if (a.GizmoDisabled(out var why)) { Reject(why, p); return; }
+            if (a.GizmoDisabled(out var why))
+            {
+                TraceLog.Event("rejected", p, $"source=Order reason=ability_disabled");
+                Messages.Message(why, p, MessageTypeDefOf.RejectInput, false);
+                return;
+            }
             if (!Symbiont.Fits(p, victim, 1.2f)) { Reject(T("Добыча не помещается", "Prey will not fit"), p); return; }
             if (Symbiont.Mod(p, "engolirAoPuxar") > 0 && victim.Downed && victim.HostileTo(p) && victim.RaceProps.IsFlesh &&
                 p.Position.InHorDistOf(victim.Position, 12.9f) && GenSight.LineOfSight(p.Position, victim.Position, p.Map))
@@ -185,6 +195,7 @@ internal static class Controls
             var j = JobMaker.MakeJob(building ? OS_Dissolve : OS_Swallow, t);
             j.count = n;
             p.jobs.TryTakeOrderedJob(j, JobTag.Misc);
+            TraceLog.Event("job", p, $"target={TraceLog.Id(t)} count={n} building={building}");
         }
         if (building)
         {
@@ -198,7 +209,7 @@ internal static class Controls
         bool risk = t.TryGetComp<CompExplosive>() != null || m.Name == "BOR_Neutronium";
         bool unique = t.def.defName.Contains("NeuralStack") || t.def.defName.EndsWith("Bladelink") ||
             t.def.defName is "Mechlink" or "AC_ArchotechStack";
-        if (!over && !risk && !unique && m.Name != "BOR_Tenebrite")
+        if (!over && !risk && !unique && !m.Tenebrite)
         {
             Issue();
             return;
@@ -206,7 +217,7 @@ internal static class Controls
         var text = $"{t.LabelNoCount} × {n}   ·   {n * m.Weight:0.###} kg   ·   +{n * m.Nutrition * Wear.Available(t, m):0.####} BM";
         if (over) text += T("\nПерегруз!", "\nOverload!");
         if (risk) text += T("\nВзрывоопасно! ", "\nExplosive! ") + t.TryGetComp<CompExplosive>()?.Props.explosiveDamageType?.label;
-        if (m.Name == "BOR_Tenebrite") text += T("\nРиск тенебрального психоза.", "\nTenebral psychosis risk.");
+        if (m.Tenebrite) text += T("\nРиск тенебрального психоза.", "\nTenebral psychosis risk.");
         if (!m.Food) text += T("\nВремя на пустой желудок, ч ≈ ", "\nTime if empty, hours ≈ ") + (m.Hours * n * (1 + .25f * n * m.Weight / cap) / p.BodySize).ToString("0.##");
         if (t is GeneSetHolderBase || t.def.IsWeapon || t.def.defName.StartsWith("Subcore"))
             text += "\n" + (p.genes.HasActiveGene(OS_Assimilation) ? Processor.Preview(t) : T("Ассимиляция неактивна", "Assimilation inactive"));

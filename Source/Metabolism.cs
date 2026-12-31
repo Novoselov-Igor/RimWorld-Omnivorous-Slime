@@ -12,17 +12,37 @@ public static class Metabolism
     public static Allocation Allocate(float reserve, float target, float capacity,
                                       float food, float stomach, float input, float emergencyFloor = 0)
     {
-        // Keep the incoming fraction separate from float rounding at the cap.
-        double total = Math.Max(0d, reserve) + Math.Max(0d, input);
+        var result = Split(Math.Max(0d, reserve) + Math.Max(0d, input), target, capacity, food, stomach, emergencyFloor);
+        return new((float)result.reserve, (float)result.sent, (float)result.excess);
+    }
+
+    private static (double reserve, double sent, double excess) Split(
+        double total, double target, double capacity, float food, float stomach, float emergencyFloor)
+    {
         capacity = Math.Clamp(capacity, 0, MaxReserve);
         target = Math.Clamp(target, 0, capacity);
         double space = Math.Max(0, (double)stomach - food);
-        // A full stomach leaves any surplus above the slider in the reserve.
-        float emergency = Math.Max(0, emergencyFloor - food);
+        double emergency = Math.Max(0, emergencyFloor - food);
         double sent = Math.Min(space, Math.Min(total, Math.Max(emergency, total - target)));
-        if (sent < 0.000001f && total <= capacity) sent = 0;
         double left = total - sent;
-        return new((float)Math.Min(left, capacity), (float)sent, (float)Math.Max(0, left - capacity));
+        return (Math.Min(left, capacity), sent, Math.Max(0, left - capacity));
+    }
+
+    // The game stores both meters as floats. Carry only the rounding error
+    // of their actual writes, never an overflow beyond the biomass cap.
+    internal sealed class Meter
+    {
+        private double correction;
+        internal (float value, float sent, float lost) Move(float value, float goal, float max,
+            float food, float stomach, float input, float floor)
+        {
+            double total = Math.Max(0, (double)value * PerSize + Math.Max(0, input) + correction);
+            var (reserve, sent, lost) = Split(total, (double)goal * PerSize, (double)max * PerSize, food, stomach, floor);
+            float next = (float)(reserve / PerSize);
+            float nextFood = (float)(food + sent);
+            correction = lost > 0 ? 0 : total - (double)next * PerSize - ((double)nextFood - food);
+            return (next, nextFood - food, (float)lost);
+        }
     }
 
     // BS exchanges every 500 ticks. Food falls in 150-tick steps. Cover at

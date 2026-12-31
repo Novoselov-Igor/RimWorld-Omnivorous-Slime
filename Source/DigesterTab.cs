@@ -89,11 +89,16 @@ public sealed class DigesterTab : ITab
             {
                 string label = b.Item?.Label ?? DefDatabase<ThingDef>.GetNamedSilentFail(b.M.Name)?.label ?? b.M.Name;
                 string prefix = (b == next ? "▶ " : "• ") + (b.Danger ? "⚠ " : "");
-                rows.Add(prefix + label + "   " + (b == next ? b.Progress.ToString("P0") : "") + Hazards.Timer(b.Item));
+                rows.Add(prefix + label + "   " + (b == next ? b.UnitProgress.ToString("P0") : "") + Hazards.Timer(b.Item));
                 if (b.Item is { } item && (item is GeneSetHolderBase || item.def.IsWeapon || item.def.defName.StartsWith("Subcore")))
                     rows.Add("    " + (p.genes.HasActiveGene(OS_Assimilation) ? Processor.Preview(item) : T("Ассимиляция неактивна", "Assimilation inactive")));
-                float rate = Rules.Rate((remainingLoad - .5f * b.Weight) / cap);
-                float hours = s.Duration(b) * (b.Count - b.Progress) * rate / Rules.Rate((kg - .5f * b.M.Weight) / cap);
+                if (b.M.Parts != null)
+                {
+                    var current = b.Current;
+                    var material = DefDatabase<ThingDef>.GetNamedSilentFail(current.Name)?.label ?? current.Name;
+                    rows.Add($"    {b.Phase + 1}/{b.M.Parts.Length}   ·   {material}   {b.Progress:P0}");
+                }
+                float hours = s.RemainingHours(b, remainingLoad, cap);
                 blocked |= Hazards.Armed(b.Item);
                 if (!blocked && g != null && f != null) forecast.Batch(hours * hourly, b.RemainingYield, b.Count);
                 wait += hours;

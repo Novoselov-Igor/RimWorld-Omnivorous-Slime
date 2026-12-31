@@ -1,0 +1,52 @@
+"""Summarize local Omnivorous Slime diagnostics without sending data anywhere."""
+import collections
+import math
+import pathlib
+import sys
+
+
+def analyze(paths):
+    totals = collections.defaultdict(collections.Counter)
+    warnings = []
+    stacks = set()
+    for path in paths:
+        with path.open(encoding="utf-8-sig", errors="replace") as stream:
+            for number, line in enumerate(stream, start=1):
+                row = dict(t.split("=", 1) for t in line.split() if "=" in t)
+                if "event" not in row:
+                    continue
+                tag = f"{path.name}#{number} tick={row.get('t')} pawn={row.get('pawn')}"
+                key = (line.split()[0], row.get("pawn", "?"))
+                kind = row["event"]
+                stats = totals[key]
+                stats[kind] += 1
+                if kind == "error":
+                    warnings.append(f"{tag} {line.strip()}")
+                if kind == "store" and row.get("originalStack") != row.get("runtimeStack"):
+                    stacks.add((row.get("item", "").split("#")[0], row.get("originalStack", "?"),
+                                row.get("runtimeStack", "?")))
+                if kind != "exchange":
+                    continue
+                try:
+                    start, received, end, sent, lost = (float(row[k]) for k in ("before", "in", "after", "sent", "lost"))
+                    drift = start + received - end - sent - lost
+                    if not math.isfinite(drift) or abs(drift) > .00005 or end < 0 or end > 24.00001:
+                        warnings.append(f"{tag} balance drift={drift:.8f} reserve={end}")
+                    stats.update({"received": received, "food": sent, "lost": lost,
+                                  "credits": int(row["events"]), "emergency": int(row["emergency"] == "True")})
+                except (KeyError, ValueError):
+                    warnings.append(f"{tag} incomplete exchange")
+    for key, stats in totals.items():
+        print(*key, " ".join(f"{k}={v:.7g}" for k, v in sorted(stats.items())))
+    for item, original, runtime in sorted(stacks):
+        print(f"stack {item}: source={original} runtime={runtime}")
+    for warning in warnings[:40]:
+        print(warning)
+    print(f"warnings={len(warnings)}")
+    return 1 if warnings or not totals else 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit("Usage: python3 Tests/check_trace.py [OmnivorousSlime.log.1] OmnivorousSlime.log")
+    sys.exit(analyze(map(pathlib.Path, sys.argv[1:])))

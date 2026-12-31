@@ -160,19 +160,23 @@ internal static class Corrosion
         }
         if (b.Stuff != null) Add(b.Stuff, d.CostStuffCount / Math.Max(.001f, b.Stuff.VolumePerUnit));
         if (d.CostList != null) foreach (var x in d.CostList) Add(x.thingDef, x.count);
-        if (result.Count == 0 && d.building.mineableThing is { } rock)
+        if (result.Count == 0 && d.building?.mineableThing is { } rock)
         {
             float n = d.building.mineableDropChance * Math.Max(1, d.building.mineableYield);
             if (rock.butcherProducts?.Count > 0) foreach (var x in rock.butcherProducts) Add(x.thingDef, n * x.count);
             else Add(rock, n);
         }
-        if (result.Count == 0 && damage.generated && d.killedLeavings != null)
+        // The fallback belongs only to permanent map ruins, not to an
+        // unsupported cost-free object, a buildable prop or a starting item.
+        if (result.Count > 0 || !damage.generated || d.BuildableByPlayer || b.Faction?.IsPlayer == true ||
+            d.comps?.Any(x => x is CompProperties_DestroyAfterDelay) == true) return result;
+        if (d.killedLeavings != null)
             foreach (var x in d.killedLeavings)
             {
                 if (x.thingDef.smeltProducts?.Count > 0) foreach (var y in x.thingDef.smeltProducts) Add(y.thingDef, x.count * y.count);
                 else Add(x.thingDef, x.count);
             }
-        if (result.Count == 0 && damage.generated)
+        if (result.Count == 0)
         {
             float kg = 2.5f * b.OccupiedRect().Area * (full ? 1 : 1 - damage.fraction);
             result.Add(new("Ruin", "Unknown", kg, kg * .01f, 40.8f * kg / 93.75f, 1, 1, 0));
@@ -182,10 +186,19 @@ internal static class Corrosion
     internal static bool Penalty(Building b) => b.Faction != null && b.Faction != Faction.OfPlayer && !b.Faction.HostileTo(Faction.OfPlayer);
     internal static string Describe(Pawn p, Building b)
     {
-        var ratio = b.HitPoints / (float)Full(b);
+        float ratio = Math.Min(1 - Of(b).fraction, b.HitPoints / (float)Full(b));
         var parts = Parts(b, p, true);
-        string info = string.Join(", ", parts.Select(x => $"{x.Name} {x.Weight * ratio:0.##} kg"));
-        return b.LabelCap + "\n" + info + $"\n≈ {b.HitPoints / (150 * p.BodySize):0.##} h  ·  +{parts.Sum(x => x.Nutrition) * ratio:0.###} BM" +
+        float kg = parts.Sum(x => x.Weight) * ratio;
+        float size = Math.Max(.01f, p.BodySize);
+        float work = parts.Sum(x => x.Hours) * ratio / size;
+        float rate = Rules.Rate((Load(p) + .5f * kg) / Capacity(p));
+        string info = parts.Count == 0 ? T("Нет подтверждённых материалов. Биомассы не будет.",
+            "No verified materials. This structure yields no biomass.") :
+            string.Join(", ", parts.OrderBy(x => x.Priority).Select(x =>
+                $"{DefDatabase<ThingDef>.GetNamedSilentFail(x.Name)?.label ?? x.Name} {x.Weight * ratio:0.##} kg"));
+        return b.LabelCap + "\n" + info + $"   ·   +{parts.Sum(x => x.Nutrition) * ratio:0.###} BM" +
+          T("\nРазъедание без пауз ≈ ", "\nDissolving without pauses ≈ ") + $"{b.HitPoints / (150 * size):0.##} h" +
+          (kg == 0 ? "" : T("\nПереваривание материалов ≈ ", "\nMaterial digestion ≈ ") + $"{work * rate:0.##} h") +
           (Penalty(b) ? $"\n{b.Faction.Name}  −10" : "") +
           T("\nМаксимальная прочность снизится навсегда. Возможен обвал крыши. Досрочный отрыв стоит 0,3 биомассы.",
             "\nMaximum HP loss is permanent. Roofs may collapse. Detaching costs 0.3 biomass.");
@@ -206,6 +219,7 @@ public sealed class Dissolve : JobDriver
         AddFinishAction(condition =>
         {
             if (TargetThingA is not Building b) return;
+            TraceLog.Event("detach", pawn, $"target={TraceLog.Id(b)} result={condition} fraction={Corrosion.Of(b).fraction:R} penalty={started && !b.Destroyed}");
             if (Corrosion.Of(b).eater == pawn) Corrosion.Of(b).eater = null;
             if (started && !b.Destroyed && SlimePatches.Reserve(pawn) is { } gene) gene.Value = Math.Max(0, gene.Value - .05f);
         });
@@ -226,6 +240,7 @@ public sealed class Dissolve : JobDriver
             float kg = parts.Sum(m => m.Weight) / full;
             if (kg > 0) hp = Rules.Fit(Capacity(pawn) - Load(pawn), kg, hp);
             if (hp <= 0) { work = 1; return; }
+            if (!started) TraceLog.Event("attach", pawn, $"target={TraceLog.Id(b)} hp={b.HitPoints} full={full} materials={parts.Count} kgPerHP={kg:R} free={d.free} generated={d.generated}");
             if (!started && Corrosion.Penalty(b)) b.Faction.TryAffectGoodwillWith(Faction.OfPlayer, -10);
             started = true;
             work -= hp;

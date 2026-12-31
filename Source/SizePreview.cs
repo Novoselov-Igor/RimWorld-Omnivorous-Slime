@@ -36,7 +36,10 @@ internal static class SizePreview
         void Apply()
         {
             if (SlimePatches.Reserve(pawn) == g && g.Max > 0)
+            {
                 g.SetTargetValuePct(Math.Clamp(goal / g.Max, 0, 1));
+                TraceLog.State(pawn, "goal_changed");
+            }
         }
         // A full stomach delays the size change until it has room again.
         string warning = goal < SlimePatches.Goal(g) && goal < g.Value ? Warning(pawn, goal) : "";

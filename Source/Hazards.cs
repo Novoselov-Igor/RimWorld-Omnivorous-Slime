@@ -83,6 +83,7 @@ internal static class Hazards
             if (b.M.Name == "BOR_Neutronium") State.deadlines[b.Item] = Find.TickManager.TicksGame + 600;
             else b.Item.TryGetComp<CompExplosive>()?.StartWick(s.pawn);
             changed |= Armed(b.Item);
+            TraceLog.Event("hazard", s.pawn, $"item={TraceLog.Id(b.Item)} count={b.Count} armed={Armed(b.Item)}");
         }
         if (changed) Messages.Message(T("Опасность взрыва! Выплюньте предмет.", "Explosion imminent! Spit the item out."), s.pawn, MessageTypeDefOf.ThreatBig);
     }

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Reflection;
 using System.Reflection.Emit;
 
@@ -14,6 +15,7 @@ internal static class SlimePatches
     private static readonly MethodInfo Refresh;
     private static readonly MethodInfo HealsInner;
     private static bool enabled;
+    private static readonly ConditionalWeakTable<Gene_Resource, Metabolism.Meter> meters = new();
 
     static SlimePatches()
     {
@@ -38,6 +40,7 @@ internal static class SlimePatches
             h.Patch(AccessTools.Method(typeof(Thing), nameof(Thing.Ingested)), postfix: Hook(nameof(Meal)));
             enabled = true;
             Controls.Install(h);
+            TraceLog.Install(h);
 
             // Work on resolved defs, including those from other mods. No edits to
             // Workshop files or to the gene trackers of existing saved pawns.
@@ -47,9 +50,11 @@ internal static class SlimePatches
                     GrowthReplacement.Apply(xenotype.genes, oldGrowth, Growth);
 
             if (ModsConfig.IsActive("biodivino.core")) Swarm.Install(h);
+            TraceLog.Event("ready", null, $"bs={power.Assembly.GetName().Version} divine={ModsConfig.IsActive("biodivino.core")} bor={AccessTools.TypeByName("BeyondOurReach.TenebralPsychosis") != null}");
         }
         catch (Exception ex)
         {
+            TraceLog.Error("install", ex);
             Log.Error("[Omnivorous Slime] Integration unavailable: " + ex);
         }
     }
@@ -117,15 +122,18 @@ internal static class SlimePatches
     {
         float units = Metabolism.PerSize;
         float target = Goal(gene);
-        var result = Metabolism.Allocate(gene.Value * units, target * units, gene.Max * units,
-                                         food.CurLevel, food.MaxLevel, amount, floor);
+        var (value, sent, lost) = meters.GetOrCreateValue(gene).Move(gene.Value, target, gene.Max,
+            food.CurLevel, food.MaxLevel, amount, floor);
         float before = gene.Value * units;
-        gene.Value = result.Reserve / units;
-        Overflow.Record(gene.pawn, result.Excess);
-        if (amount > 0 || result.ToFood > 0.00001f)
-            Transfers.Record(gene.pawn, before, amount, gene.Value * units, food.CurLevel, result.ToFood, result.Excess,
-                result.ToFood > Math.Max(0, before + amount - target * units) + .000001f);
-        return result.ToFood;
+        gene.Value = value;
+        Overflow.Record(gene.pawn, lost);
+        if (amount > 0 || sent > 0.00001f)
+        {
+            bool emergency = floor > 0 && sent > Math.Max(0, before + amount - target * units) + .000001f;
+            Transfers.Record(gene.pawn, before, amount, gene.Value * units, food.CurLevel, sent, lost, emergency);
+            TraceLog.Transfer(gene.pawn, before, amount, gene.Value * units, food.CurLevel, sent, lost, emergency);
+        }
+        return sent;
     }
 
     private static void Meal(Pawn __0, ref float __result)
@@ -169,6 +177,7 @@ internal static class SlimePatches
             return;
         }
         float amount = Swarm.BodyNutrition(eater, prey);
+        TraceLog.Event("body_reward", eater, $"prey={TraceLog.Id(prey)} bm={amount:R}");
         food.CurLevel += Deposit(gene, food, amount);
     }
 }

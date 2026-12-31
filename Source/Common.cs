@@ -23,5 +23,9 @@ public static class OS
     internal static Processor Ensure(Pawn p) => Get(p) ?? (Processor)p.health.AddHediff(OS_Processor);
     internal static float Capacity(Pawn p) => Rules.Capacity(p.BodySize);
     internal static float Load(Pawn p) => (Get(p)?.Mass ?? 0) + Bodies.Mass(p);
-    internal static void Reject(string msg, Pawn p) => Messages.Message(msg, p, MessageTypeDefOf.RejectInput, false);
+    internal static void Reject(string msg, Pawn p, [System.Runtime.CompilerServices.CallerMemberName] string source = null)
+    {
+        TraceLog.Event("rejected", p, $"source={source} reason={msg}");
+        Messages.Message(msg, p, MessageTypeDefOf.RejectInput, false);
+    }
 }
