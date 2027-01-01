@@ -10,6 +10,7 @@ def analyze(paths):
     warnings = []
     stacks = set()
     for path in paths:
+        hearts = {}
         with path.open(encoding="utf-8-sig", errors="replace") as stream:
             for number, line in enumerate(stream, start=1):
                 row = dict(t.split("=", 1) for t in line.split() if "=" in t)
@@ -27,6 +28,27 @@ def analyze(paths):
                 if kind == "store" and row.get("originalStack") != row.get("runtimeStack"):
                     stacks.add((row.get("item", "").split("#")[0], row.get("originalStack", "?"),
                                 row.get("runtimeStack", "?")))
+                if kind in {"heart_store", "heart_release"}:
+                    try:
+                        hatch = float(row["hatch"])
+                        heart = (key, row["item"])
+                        if not 0 <= hatch <= 1 or int(row["count"]) < 1:
+                            warnings.append(f"{tag} invalid heart state")
+                        elif kind == "heart_store":
+                            hearts[heart] = hatch
+                        elif not math.isclose(hearts.pop(heart, hatch), hatch, abs_tol=.00001):
+                            warnings.append(f"{tag} incubation changed inside digester")
+                    except (KeyError, ValueError):
+                        warnings.append(f"{tag} incomplete heart event")
+                if kind == "nanogel":
+                    try:
+                        before, after = float(row["before"]), float(row["after"])
+                        if (not math.isfinite(before) or not math.isfinite(after)
+                                or row["gene"] not in {"True", "False"}
+                                or (row["gene"] == "False" and before != after)):
+                            warnings.append(f"{tag} invalid nanogel change")
+                    except (KeyError, ValueError):
+                        warnings.append(f"{tag} incomplete nanogel event")
                 if kind == "sheltered" and "until" in row:
                     try:
                         if int(row["until"]) - int(row["t"]) > 12500:

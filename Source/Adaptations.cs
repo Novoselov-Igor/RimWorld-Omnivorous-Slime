@@ -83,12 +83,18 @@ public sealed partial class Processor
         "Plasma" => T("Плазма", "Plasma"),
         _ => key
     };
-    internal static bool HasPreview(Thing t) => t is GeneSetHolderBase || t?.def != null && Device(t) != null;
+    internal static bool HasPreview(Thing t) => t is GeneSetHolderBase || t?.def != null &&
+        (Device(t) != null || t.def.defName == Obsidia.Gel || Obsidia.Heart(t) != null);
 
     // Preview one physical item against the current state. Never create a
     // processor or spend samples/charge just because the cursor moved.
     internal static IEnumerable<string> Preview(Pawn p, Thing t, float? condition = null)
     {
+        if (t.def.defName == Obsidia.Gel || Obsidia.Heart(t) != null)
+        {
+            foreach (var line in Obsidia.Preview(p, t)) yield return line;
+            yield break;
+        }
         if (!p.genes.HasActiveGene(OS_Assimilation))
         {
             yield return T("Ассимиляция неактивна", "Assimilation inactive");
@@ -155,7 +161,7 @@ public sealed partial class Processor
         if (part == null || !Benefits || (b.Item != null && Device(b.Item) != null) || current.Food || current.Special || b.Item?.TryGetComp<CompExplosive>() != null) return 1;
         float factor = part switch
         {
-            "Pulse" when b.M.Kind == "Mixed" || b.Item?.def.costList?.Count > 1 => .75f,
+            "Pulse" when b.M.Kind == "Mixed" || b.Item?.def.costList?.Count > 1 && Obsidia.Heart(b.Item) == null => .75f,
             "Lance" when current.K > 1 => (1 + current.K) / (2 * current.K),
             "Blade" when current.Kind is "Organic" or "Leathery" => .6f,
             "Plasma" when current.Kind == "Metallic" && !Queue.Any(x => x.Danger) => .6f,

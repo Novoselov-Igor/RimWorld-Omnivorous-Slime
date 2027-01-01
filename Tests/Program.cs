@@ -213,7 +213,30 @@ Require(deps.SetEquals(new[] { "Ludeon.RimWorld.Biotech", "brrainz.harmony", "Re
 var defs = XDocument.Load("1.7/Defs/OmnivorousSlime.xml").Root;
 var growth = defs.Elements("GeneDef").Single(x => (string)x.Element("defName") == newGrowth);
 Equal((float)growth.Descendants("resourceMaxOffset").Single(), 2.75f);
-if (args.Length == 1)
+Require(Rules.SlimeHeartName("OE_SlimeHeart_Gold") && !Rules.SlimeHeartName("OE_SlimeHeart") &&
+        !Rules.SlimeHeartName("EggChickenFertilized") && !Rules.SlimeHeartName(null), "Obsidia heart names");
+Equal(Rules.Yield(2f, 5, true), .2f);
+if (args.Length >= 2)
+{
+    var hearts = Directory.EnumerateFiles(Path.Combine(args[1], "2519492373", "1.7"), "*SlimeHearts*.xml",
+        SearchOption.AllDirectories).SelectMany(path => XDocument.Load(path).Root.Elements("ThingDef"))
+        .Where(d => d.Descendants("li").Any(li => (string)li.Attribute("Class") == "CompProperties_Hatcher"))
+        .Select(d => (string)d.Element("defName")).ToList();
+    Require(hearts.Contains("OE_SlimeHeart_Gold") && hearts.All(Rules.SlimeHeartName), "Obsidia hatching hearts");
+    var gel = XDocument.Load(Path.Combine(args[1], "3539818574", "1.7", "Biotech", "Defs", "ThingDefs_Items",
+        "OE_Items_Resource_Nanomorph_Special.xml")).Root.Elements("ThingDef")
+        .Single(d => (string)d.Element("defName") == "OE_Nanomorph_Nanogel");
+    Equal((float)gel.Element("statBases").Element("Nutrition"), .05f);
+    var ingest = gel.Element("ingestible");
+    Require((string)ingest.Element("preferability") == "NeverForNutrition" &&
+            !(bool)ingest.Element("canAutoSelectAsFoodForCaravan"), "Manual nanogel");
+    var effect = ingest.Element("outcomeDoers").Elements("li").Single(d =>
+        (string)d.Attribute("Class") == "EBSGFramework.IngestionOutcomeDoer_OffsetResource");
+    Require((string)effect.Element("mainResourceGene") == "OE_Nanomorph_Nanogenic", "Nanogel gene");
+    Equal((float)effect.Element("offset"), .2f);
+    Console.WriteLine($"OK: {hearts.Count} Obsidia heart definitions and Nanomorph nanogel");
+}
+if (args.Length >= 1)
 {
     // Optional integration check against an installed copy of Big and Small - Slimes.
     var slimeDefs = XDocument.Load(System.IO.Path.Combine(args[0], "GeneDefs", "SlimeGenes.xml")).Root;

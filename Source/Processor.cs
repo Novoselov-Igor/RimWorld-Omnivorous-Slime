@@ -84,6 +84,8 @@ public sealed partial class Processor : Hediff, IThingHolder
         var batch = new Batch { Item = piece, M = m };
         Queue.Add(batch);
         Hazards.Track(this, piece);
+        if (Obsidia.Heart(piece) is { } heart)
+            TraceLog.Event("heart_store", pawn, $"item={TraceLog.Id(piece)} count={piece.stackCount} hatch={Obsidia.Gestation(heart):R}");
         TraceLog.Item(pawn, batch, "store");
         TraceLog.State(pawn, "stored", this);
     }
@@ -110,12 +112,15 @@ public sealed partial class Processor : Hediff, IThingHolder
             return false;
         }
         TraceLog.Item(pawn, b, "spit_attempt");
-        if (!Contents.TryDrop(b.Item, pawn.Position, pawn.Map, ThingPlaceMode.Near, out Thing _))
+        if (!Contents.TryDrop(b.Item, pawn.Position, pawn.Map, ThingPlaceMode.Near, out Thing _,
+            nearPlaceValidator: Obsidia.Placement(b.Item, pawn.Map)))
         {
             TraceLog.Event("spit_failed", pawn);
             return false;
         }
         Queue.Remove(b);
+        if (Obsidia.Heart(b.Item) is { } heart)
+            TraceLog.Event("heart_release", pawn, $"item={TraceLog.Id(b.Item)} count={b.Count} hatch={Obsidia.Gestation(heart):R}");
         TraceLog.State(pawn, "spit_item", this);
         return true;
     }
@@ -318,7 +323,13 @@ public sealed partial class Processor : Hediff, IThingHolder
             try
             {
                 Controls.Finishing = t;
+                // Let Ingested run EBSG's resource effect exactly once.
+                var gel = t.def.defName == Obsidia.Gel;
+                var resource = gel && TraceLog.Enabled ? Obsidia.Reserve(pawn) : null;
+                float before = resource?.Value ?? 0;
                 float n = t.Ingested(pawn, Math.Max(.001f, m.Nutrition));
+                if (gel) TraceLog.Event("nanogel", pawn,
+                    $"item={TraceLog.Id(t)} gene={resource != null} before={before:R} after={resource?.Value ?? 0:R}");
                 if (pawn.needs?.food is { } food) food.CurLevel += n;
                 TraceLog.Event("ingested", pawn, $"item={TraceLog.Id(t)} predicted={m.Nutrition:R} sent={n:R}");
             }

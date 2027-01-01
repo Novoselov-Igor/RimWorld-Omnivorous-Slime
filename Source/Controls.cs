@@ -42,6 +42,7 @@ internal static class Controls
         Corrosion.Install(h);
         Hazards.Install(h);
         Travel.Install(h);
+        Obsidia.Install(h);
     }
     static void Holders(Pawn __instance, List<IThingHolder> __0)
     {
@@ -155,7 +156,7 @@ internal static class Controls
             !Active(__0) || !__0.Spawned || __result.targetA.Thing is not { } item ||
             item.def.category != ThingCategory.Item || !Material.Meal(item)) return;
         float unit = Math.Max(.001f, item.GetStatValue(StatDefOf.Mass));
-        if (Rules.FitMeal(Capacity(__0), Load(__0), unit, 1, false) > 0) return;
+        if (item.def.defName != Obsidia.Gel && Rules.FitMeal(Capacity(__0), Load(__0), unit, 1, false) > 0) return;
         JobMaker.ReturnToPool(__result);
         __result = null;
     }
@@ -167,7 +168,7 @@ internal static class Controls
             !Material.Meal(t)) return true;
         var caravan = p.Spawned ? null : p.GetCaravan();
         if (!p.Spawned && (caravan == null || t.GetCaravan() != caravan)) return true;
-        if (caravan != null && Travel.Waiting(Get(p), t))
+        if (caravan != null && (t.def.defName == Obsidia.Gel || Travel.Waiting(Get(p), t)))
         {
             __result = 0;
             return false;
@@ -177,7 +178,7 @@ internal static class Controls
         int count = m.Nutrition > 0 ? Math.Max(1, (int)Math.Ceiling(__1 / m.Nutrition)) : 1;
         count = Math.Min(count, Math.Min(t.stackCount, limit > 0 ? limit : int.MaxValue));
         bool ordered = p.Spawned && p.CurJob?.playerForced == true;
-        if (caravan != null && t.def.IsDrug) count = 1;
+        if (t.def.defName == Obsidia.Gel || caravan != null && t.def.IsDrug) count = 1;
         int n = Rules.FitMeal(Capacity(p), Load(p), m.Weight, count, ordered);
         TraceLog.Event("meal", p, $"item={TraceLog.Id(t)} forced={ordered} requested={count} accepted={n} nutrition={m.Nutrition:R}");
         if (n > 0)
@@ -288,7 +289,7 @@ internal static class Controls
         }
         var m = Material.For(t, p);
         float cap = Capacity(p), load = Load(p);
-        n = Rules.Fit(cap * 1.2f - load, m.Weight, t.def.IsDrug ? 1 : t.stackCount);
+        n = Rules.Fit(cap * 1.2f - load, m.Weight, t.def.IsDrug || t.def.defName == Obsidia.Gel ? 1 : t.stackCount);
         bool over = load + n * m.Weight > cap + .0001f;
         bool risk = t.TryGetComp<CompExplosive>() != null || t.def.defName == "BOR_Neutronium";
         bool unique = Bodies.Unique(t);

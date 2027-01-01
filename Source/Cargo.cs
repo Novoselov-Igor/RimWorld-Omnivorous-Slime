@@ -19,6 +19,14 @@ public sealed partial class Processor
                 continue;
             }
             b.Item = item;
+            if (!b.ReturnOnly && b.M.Kind != "Organic" && Obsidia.Heart(item) != null)
+            {
+                // Older builds stored recipe parts. Keep the processed and paid
+                // fractions, switch the remaining work to a single organic core.
+                b.Progress = b.UnitProgress;
+                b.Phase = 0;
+                b.M = Obsidia.Core(item.def.defName, b.M.Weight, Material.Stack(item.def));
+            }
             if (!b.ReturnOnly && item is MinifiedThing { InnerThing: Building building })
             {
                 if (Corrosion.Source(building) == Rules.BuildingSource.None)
@@ -50,9 +58,10 @@ public sealed partial class Processor
         if (t.Spawned || t.Destroyed) return true;
         if (p.MapHeld is { } map && p.PositionHeld.InBounds(map))
         {
+            var placement = Obsidia.Placement(t, map);
             bool placed = t.holdingOwner is { } source
-                ? source.TryDrop(t, p.PositionHeld, map, ThingPlaceMode.Near, out _)
-                : GenPlace.TryPlaceThing(t, p.PositionHeld, map, ThingPlaceMode.Near);
+                ? source.TryDrop(t, p.PositionHeld, map, ThingPlaceMode.Near, out _, nearPlaceValidator: placement)
+                : GenPlace.TryPlaceThing(t, p.PositionHeld, map, ThingPlaceMode.Near, extraValidator: placement);
             if (placed || t.Destroyed || t.Spawned) return true;
         }
         // In transit or surrounded by blocked cells. Keep the actual instance,

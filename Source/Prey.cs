@@ -134,7 +134,7 @@ internal static partial class Bodies
 
     internal static bool Keep(Thing t) => t.questTags?.Count > 0 || !t.def.destroyable || Unique(t) ||
         t is IThingHolder || HasCargo(t) || t.def.IsDrug || t.TryGetComp<CompExplosive>() != null ||
-        t.def.defName is "BOR_Neutronium" or "BOR_Tenebrite";
+        t.def.defName is "BOR_Neutronium" or "BOR_Tenebrite" or Obsidia.Gel || Obsidia.Heart(t) != null;
 
     // Only let BS clear the body and award nutrition once every possession
     // has a destination. Failure returns the original corpse for retrieval.

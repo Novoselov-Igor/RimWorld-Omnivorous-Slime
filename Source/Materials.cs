@@ -59,6 +59,8 @@ internal record struct Material(string Name, string Kind, float Weight, float Nu
     {
         var kg = Math.Max(0, t.GetStatValue(StatDefOf.Mass));
         if (t is Corpse c) return new(t.def.defName, "Organic", kg, 6 * c.InnerPawn.BodySize, 0, 1, 1, 0);
+        // The ingredients configure the future creature, not the contents of its heart.
+        if (Obsidia.Heart(t) != null) return Obsidia.Core(t.def.defName, kg, Stack(t.def));
         if (Meal(t))
         {
             float n = Math.Max(0, FoodUtility.NutritionForEater(p, t));

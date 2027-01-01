@@ -2,6 +2,8 @@ namespace OmnivorousSlime;
 
 internal static class Rules
 {
+    internal static bool SlimeHeartName(string name) => name?.StartsWith("OE_SlimeHeart_", StringComparison.Ordinal) == true;
+
     // CompTick subtracts one before testing for detonation. While traveling,
     // leave the component armed at one tick even if its deadline has passed.
     internal static (int ticks, bool advance) WickStep(int now, int end, int current, bool onMap)
