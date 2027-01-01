@@ -64,6 +64,73 @@ internal static class Travel
         if (!p.Spawned) p.GetCaravan()?.RecacheInventory();
     }
 
+    // Bind confirmation to one physical stack, including its count and fuse.
+    // Re-evaluate the priority when accepting, never substitute a new target.
+    internal readonly record struct Discard(Processor Owner, Thing Item, int Count, int End);
+
+    internal static Discard? NextDiscard(Caravan caravan)
+    {
+        if (!caravan.IsPlayerControlled) return null;
+        Discard? first = null;
+        foreach (var p in caravan.PawnsListForReading)
+        {
+            if (p.Spawned || p.Dead || p.GetCaravan() != caravan || Get(p) is not { } s) continue;
+            foreach (var b in s.Queue)
+            {
+                var t = b.Item;
+                if (t is null or Pawn or Corpse || t.Destroyed || t.ParentHolder != s ||
+                    !Hazards.Armed(t) || !t.def.destroyable || t.stackCount < 1) continue;
+                int left = Hazards.Remaining(t);
+                if (left <= 0) continue;
+                int end = Find.TickManager.TicksGame + left;
+                if (first == null || end < first.Value.End)
+                    first = new Discard(s, t, t.stackCount, end);
+            }
+        }
+        return first;
+    }
+
+    internal static bool Jettison(Caravan caravan, Discard selected)
+    {
+        if (selected.End <= Find.TickManager.TicksGame || NextDiscard(caravan) != selected)
+            return false;
+        var (s, item, count, end) = selected;
+        if (!s.Contents.Contains(item) || item.MapHeld != null) return false;
+        string id = TraceLog.Id(item);
+        // No map placement, inventory transfer, digestion or material rewards.
+        if (!Hazards.DiscardStack(item)) return false;
+        s.Queue.RemoveAll(b => b.Item == item);
+        caravan.RecacheInventory();
+        TraceLog.Event("caravan_discard", s.pawn, $"item={id} count={count} until={end}");
+        return true;
+    }
+
+    static Command_Action DiscardCommand(Caravan caravan, Discard selected)
+    {
+        string stack = $"{selected.Owner.pawn.LabelShortCap}  ·  {selected.Item.LabelNoCount} × {selected.Count}";
+        string warning = T("Караван потеряет всю стопку безвозвратно.", "The caravan will permanently lose the entire stack.");
+        void RejectChange() => Messages.Message(selected.End <= Find.TickManager.TicksGame ? Hazards.TooLate :
+            T("Груз каравана изменился. Проверьте стопку.", "Caravan cargo changed. Check the stack again."),
+            caravan, MessageTypeDefOf.RejectInput, false);
+        return new Command_Action
+        {
+            defaultLabel = T("Сброс ", "Discard ") + Rules.FuseTime(selected.End - Find.TickManager.TicksGame),
+            defaultDesc = stack + "\n" + warning,
+            icon = selected.Item.def.uiIcon,
+            groupable = false,
+            action = () =>
+            {
+                if (NextDiscard(caravan) != selected) { RejectChange(); return; }
+                string prompt = stack + "\n" + warning + "\n" +
+                    T("Сбросить до срабатывания?", "Discard before detonation?");
+                Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(prompt, () =>
+                {
+                    if (!Jettison(caravan, selected)) RejectChange();
+                }, true));
+            }
+        };
+    }
+
     static void Status(Caravan __instance, ref IEnumerable<Gizmo> __result)
     {
         var caravan = __instance;
@@ -90,6 +157,8 @@ internal static class Travel
             groupable = false,
             action = () => Find.WindowStack.Add(new Dialog_MessageBox(Report(caravan)))
         });
+        if (fuse.HasValue && NextDiscard(caravan) is { } selected)
+            __result = __result.Append(DiscardCommand(caravan, selected));
     }
 
     static string Report(Caravan caravan)
@@ -110,8 +179,8 @@ internal static class Travel
             foreach (var b in s.Queue.Where(b => Hazards.Armed(b.Item)))
                 lines.Add(b.Item.Label + Hazards.Timer(b.Item));
         }
-        lines.Add(T("\nВыпуск возможен только на карте. Время в пути входит в пять часов защиты. Если фитиль догорит в дороге, сброс станет невозможен. Предмет сработает при выходе на карту.",
-            "\nRelease requires a map. Travel counts towards the five-hour shelter limit. An expired fuse locks ejection and triggers on map entry."));
+        lines.Add(T("\n«Сброс» безвозвратно удаляет одну стопку с горящим фитилём. Если фитиль уже догорел, предмет сработает при выходе на карту. Выпустить пассажиров можно только на карте. Время в пути входит в пять часов защиты.",
+            "\nDiscard permanently removes one stack with a burning fuse. An expired fuse triggers on map entry. Releasing passengers requires a map. Travel counts towards the five-hour shelter limit."));
         return string.Join("\n", lines);
     }
 }

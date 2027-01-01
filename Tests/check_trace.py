@@ -51,6 +51,15 @@ def analyze(paths):
                             warnings.append(f"{tag} inconsistent fuse deadline")
                     except (KeyError, ValueError):
                         warnings.append(f"{tag} missing fuse deadline")
+                if kind == "caravan_discard":
+                    try:
+                        units = int(row["count"])
+                        if units < 1 or int(row["t"]) >= int(row["until"]):
+                            warnings.append(f"{tag} invalid or overdue caravan discard")
+                        else:
+                            stats["discarded_units"] += units
+                    except (KeyError, ValueError):
+                        warnings.append(f"{tag} incomplete caravan discard")
                 if kind == "caravan_meal":
                     try:
                         units = int(row["count"])

@@ -132,6 +132,28 @@ internal static class Hazards
         Instigator?.SetValue(c, instigator);
     }
 
+    internal static bool DiscardStack(Thing item)
+    {
+        if (!Armed(item) || Expired(item)) return false;
+        var wick = item.TryGetComp<CompExplosive>();
+        // Some shells fire on Vanish. Suppress that path on this instance
+        // only, and leave the fuse intact if another mod prevents removal.
+        if (wick?.Props.explodeOnDestroyed == true)
+        {
+            var flag = AccessTools.Field(typeof(CompExplosive), "destroyedThroughDetonation");
+            if (flag == null) return false;
+            var previous = flag.GetValue(wick);
+            flag.SetValue(wick, true);
+            try { item.Destroy(DestroyMode.Vanish); }
+            finally { if (!item.Destroyed) flag.SetValue(wick, previous); }
+        }
+        else item.Destroy(DestroyMode.Vanish);
+        if (!item.Destroyed) return false;
+        wick?.StopWick();
+        State?.deadlines?.Remove(item);
+        return true;
+    }
+
     internal static void Trigger(Processor s)
     {
         bool changed = false;
