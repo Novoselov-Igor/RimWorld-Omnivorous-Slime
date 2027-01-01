@@ -6,7 +6,7 @@ public sealed partial class Processor
     // passenger boarded while the carrier had a Divine Bio symbiont.
     internal Dictionary<int, bool> passengers = new();
     internal HashSet<int> blockedLandings = new();
-    internal int shelterUntil;
+    internal int shelterUntil, spitUntil;
     bool warned, expired;
     internal bool checkPreviousOccupants;
     internal int ShelterLeft => passengers.Count == 0 ? 0 : ShelterClock.Left(Find.TickManager.TicksGame, shelterUntil);
@@ -43,6 +43,7 @@ public sealed partial class Processor
     {
         Scribe_Collections.Look(ref passengers, "os_passengers", LookMode.Value, LookMode.Value);
         passengers ??= new();
+        Scribe_Values.Look(ref spitUntil, "os_spitUntil");
         Scribe_Values.Look(ref shelterUntil, "os_shelterUntil");
         Scribe_Values.Look(ref warned, "os_shelterWarned");
         Scribe_Values.Look(ref expired, "os_shelterExpired");
@@ -96,11 +97,14 @@ internal static partial class Bodies
     internal static void Track(Processor s, Pawn v) => s.Board(v, Symbiont.Resource(s.pawn) != null);
 
     // Keep the deadline on failed drops. An early release of the final passenger ends the pause.
-    internal static bool Drop(Pawn p, Thing t, string reason)
+    internal static bool Drop(Pawn p, Thing t, string reason) =>
+        DropAt(p, t, reason, p.Position, ThingPlaceMode.Near);
+
+    internal static bool DropAt(Pawn p, Thing t, string reason, IntVec3 cell, ThingPlaceMode mode)
     {
         if (t == null || !p.Spawned || Inside(p) is not { } holder || !holder.Contains(t)) return false;
         var v = PassengerPawn(t);
-        bool ok = holder.TryDrop(t, p.Position, p.Map, ThingPlaceMode.Near, out _);
+        bool ok = holder.TryDrop(t, cell, p.Map, mode, out _);
         if (v != null && Get(p) is { } s)
         {
             if (ok)
@@ -155,17 +159,18 @@ internal static partial class Bodies
         else s.CheckClock();
     }
 
-    internal static void ReleaseMenu(Pawn p)
+    internal static void ReleaseMenu(Pawn p) => SelectLive(p, v =>
+    {
+        if (v.Dead || !Drop(p, v, "manual")) Reject(T("Не удалось выпустить пешку", "Cannot release pawn"), p);
+    });
+
+    internal static void SelectLive(Pawn p, Action<Pawn> select)
     {
         var live = List(p).OfType<Pawn>().Where(v => !v.Dead).ToList();
         if (live.Count == 0) { Reject(T("Внутри никого нет", "No living occupants"), p); return; }
-        void ReleaseOne(Pawn v)
-        {
-            if (v.Dead || !Drop(p, v, "manual")) Reject(T("Не удалось выпустить пешку", "Cannot release pawn"), p);
-        }
-        if (live.Count == 1) { ReleaseOne(live[0]); return; }
+        if (live.Count == 1) { select(live[0]); return; }
         Find.WindowStack.Add(new FloatMenu(live.Select(v => new FloatMenuOption(
             v.LabelShortCap + (Protected(p, v) ? T(" · под защитой", " · sheltered") : ""),
-            () => ReleaseOne(v))).ToList()));
+            () => select(v))).ToList()));
     }
 }

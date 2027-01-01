@@ -33,6 +33,16 @@ def analyze(paths):
                             warnings.append(f"{tag} shelter exceeds five hours")
                     except (KeyError, ValueError):
                         warnings.append(f"{tag} invalid shelter deadline")
+                if kind == "spit":
+                    try:
+                        cost, paid = float(row["cost"]), float(row["paid"])
+                        if (not math.isfinite(cost) or cost < 0 or int(row["until"]) < int(row["t"])
+                                or not math.isclose(cost, paid, abs_tol=.00001)):
+                            warnings.append(f"{tag} invalid spit cost or cooldown")
+                        else:
+                            stats["spit_spent"] += paid
+                    except (KeyError, ValueError):
+                        warnings.append(f"{tag} incomplete spit event")
                 if kind == "shelter_clock":
                     try:
                         if int(row["left"]) != max(0, int(row["until"]) - int(row["t"])):

@@ -160,6 +160,10 @@ Require(Rules.PassengerExit(false, true, false, true, false) == null, "Wait for 
 Require(Rules.PassengerExit(true, true, false, true, false) == "passenger_died", "Protect remains");
 Console.WriteLine("OK: passenger release, allegiance, symbiont loss and death");
 
+Require(Rules.SpitRange(7, -3, 7.9f) && !Rules.SpitRange(7, 4, 7.9f) &&
+    !Rules.SpitRange(0, 0, 7.9f) && !Rules.SpitRange(8, 0, 7.9f), "Spit range includes diagonals and excludes caster");
+Require(Rules.CanPay(8, 8) && Rules.CanPay(0, 0) && !Rules.CanPay(7.99f, 8) &&
+    !Rules.CanPay(8, -1) && !Rules.CanPay(8, float.NaN), "Divine Bio spit cost");
 int until = ShelterClock.Start(123, 0, false);
 Require(until == 12623 && ShelterClock.Start(5000, until, true) == until, "One five-hour pause for all allies");
 Require(ShelterClock.Display(ShelterClock.Left(123, until)) == "5:00" &&

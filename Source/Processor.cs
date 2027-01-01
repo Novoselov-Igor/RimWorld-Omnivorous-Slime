@@ -16,7 +16,8 @@ public sealed partial class Processor : Hediff, IThingHolder
     public ThingOwner GetDirectlyHeldThings() => Contents;
     public void GetChildHolders(List<IThingHolder> children) => ThingOwnerUtility.AppendThingHoldersFromThings(children, Contents);
     public override string LabelInBrackets => $"{Mass:0.##} kg";
-    public override bool ShouldRemove => Contents.Count == 0 && Queue.Count == 0 &&
+    public override bool ShouldRemove => (spitUntil == 0 || spitUntil <= Find.TickManager.TicksGame) &&
+        Contents.Count == 0 && Queue.Count == 0 &&
         (pawn == null || !Bodies.List(pawn).Any()) && memory.Count == 0 && part == null && residues.Count == 0 &&
         !(tenebriteHours > 0 && pawn != null && Tenebrite.Applies(pawn));
 

@@ -3,4 +3,5 @@
   <OS_Dissolve.reportString>разъедает TargetA.</OS_Dissolve.reportString>
   <OS_Siphon.reportString>поглощает содержимое TargetA.</OS_Siphon.reportString>
   <OS_Shelter.reportString>берёт под защиту TargetA.</OS_Shelter.reportString>
+  <OS_Spit.reportString>выплёвывает живую пешку.</OS_Spit.reportString>
 </LanguageData>

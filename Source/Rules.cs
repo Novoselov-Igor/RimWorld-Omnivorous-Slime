@@ -2,6 +2,11 @@ namespace OmnivorousSlime;
 
 internal static class Rules
 {
+    internal static bool SpitRange(int dx, int dz, float range) =>
+        (dx != 0 || dz != 0) && range > 0 && dx * dx + dz * dz <= range * range;
+    internal static bool CanPay(float reserve, float price) =>
+        float.IsFinite(price) && price >= 0 && float.IsFinite(reserve) && reserve >= price;
+
     internal static bool SwarmWall(string name) =>
         name is "BD_ParedeDeBarro" or "BD_BarroBaixo" or "BD_BarroBaixoDuro" or "BD_BarroAlto";
     internal static float DissolveRate(bool mud, float size) => (mud ? 300 : 150) * Math.Max(.01f, size);

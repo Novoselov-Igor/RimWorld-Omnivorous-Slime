@@ -31,6 +31,7 @@ internal static partial class Symbiont
             InstallDigestion(h, TypeOf("Gene_Simbionte"), TypeOf("ConfigMutacoesDef"), TypeOf("TentaculoUtil"));
             h.Patch(AccessTools.DeclaredMethod(TypeOf("CompAbilityEffect_Biomassa"), "Apply", new[] { typeof(LocalTargetInfo), typeof(LocalTargetInfo) }), prefix: new HarmonyMethod(typeof(Symbiont), nameof(AbilityRoute)));
             h.Patch(AccessTools.Method(typeof(Ability), "GizmosVisible"), postfix: new HarmonyMethod(typeof(Symbiont), nameof(OneCommand)));
+            InstallSpit();
         }
         catch (Exception e) { Log.Warning("[Omnivorous Slime] Divine Bio integration: " + e); }
     }

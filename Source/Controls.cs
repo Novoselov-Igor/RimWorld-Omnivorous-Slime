@@ -73,6 +73,7 @@ internal static class Controls
             icon = ContentFinder<Texture2D>.Get("OmnivorousSlime/Absorption"),
             action = () => Target(p)
         });
+        if (Spit.Command(p) is { } spit) __result = __result.Append(spit);
     }
     internal static TargetingParameters Targets(Pawn p) => new()
     {
