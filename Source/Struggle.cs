@@ -3,6 +3,10 @@ namespace OmnivorousSlime;
 // Divine Bio's Pureza counts down towards Biodivine (1).
 internal readonly record struct Struggle(bool Forced, float Bite)
 {
+    internal const string Voracious = "BD_Simbionte_Voraz";
+    internal static bool Absorbs(string form, int own, int rival) =>
+        form == Voracious && (own == 0 || own != rival);
+
     internal const int Duration = 180;
     internal static Struggle Match(int host, int prey, int hostLevel, int preyLevel)
     {

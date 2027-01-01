@@ -10,6 +10,7 @@ internal static class Swarm
 
     internal static void Install(Harmony h)
     {
+        Symbiont.Install(h);
         try
         {
             var gene = AccessTools.TypeByName("Biodivino.Gene_Enxame");
@@ -23,7 +24,6 @@ internal static class Swarm
             HarmonyMethod Hook(string name) => new(typeof(Swarm), name);
             h.Patch(AccessTools.Method(map, "Gastar", new[] { typeof(Corpse), typeof(float) }), prefix: Hook(nameof(Feast)));
             installed = true;
-            Symbiont.Install(h);
         }
         catch (Exception ex)
         {

@@ -10,7 +10,7 @@ internal static partial class Symbiont
         if (!installed || v == null || v == p || v.Dead) return null;
         try
         {
-            if (Resource(p) is not { } a || GeneOf(v) is not { } b || (Id(a) != 0 && Id(a) == Id(b)))
+            if (Resource(p) is not { } a || a.def.defName != Struggle.Voracious || GeneOf(v) is not { } b || (Id(a) != 0 && Id(a) == Id(b)))
                 return null;
             int Pure(object g) => (int)AccessTools.Property(g.GetType(), "Pureza").GetValue(g);
             int Level(object g) => (int)AccessTools.Field(g.GetType(), "nivel").GetValue(g);

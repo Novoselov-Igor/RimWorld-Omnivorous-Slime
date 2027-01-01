@@ -120,8 +120,15 @@ internal static class BodyRewards
 
     internal static IEnumerable<string> Forecast(Pawn eater, Thing target, Processor s = null)
     {
+        if (target is Pawn v && Bodies.FriendTarget(eater, v) && Symbiont.Resource(eater) != null)
+        {
+            yield return T("Под защитой симбионт останется у носителя", "A sheltered host keeps its symbiont");
+            yield break;
+        }
         if (Symbiont.Preview(eater, target, s, out bool escaping) is { } risk) yield return risk;
-        if (!escaping && Preview(eater, target) is { } blood) yield return blood;
+        if (escaping) yield break;
+        if (Symbiont.HostForecast(eater, target) is { } host) yield return host;
+        if (Preview(eater, target) is { } blood) yield return blood;
     }
 
     internal static string Preview(Pawn eater, Thing target)

@@ -26,7 +26,7 @@ internal static partial class Symbiont
                 selectors[k] = (Method("MutacaoUtil", k.StartsWith("mult") ? "Mult" : "Soma"), fn);
             }
             h.Patch(Method("CompEstomago", "Engolir"), prefix: new HarmonyMethod(typeof(Symbiont), nameof(Route)));
-            h.Patch(AccessTools.DeclaredMethod(typeof(Pawn), "Kill"), prefix: new HarmonyMethod(typeof(Symbiont), nameof(Death)));
+            InstallHostDeath(h, TypeOf);
             wound = AccessTools.Method(TypeOf("CompEstomago"), "Ferir");
             installed = true;
             InstallDigestion(h, TypeOf("Gene_Simbionte"), TypeOf("ConfigMutacoesDef"), TypeOf("TentaculoUtil"));
@@ -47,9 +47,7 @@ internal static partial class Symbiont
         catch (Exception e) { Log.WarningOnce("[Omnivorous Slime] Mutation: " + e.Message, 713966); }
         return k.StartsWith("mult") ? 1 : 0;
     }
-    internal static bool Voracious(Pawn p) => installed && (Mod(p, "multDigestao") != 1 ||
-        Mod(p, "bonusTamanhoEngolir") > 0 || Mod(p, "curaAliadoEngolido") > 0 ||
-        Mod(p, "curaDigerindo") > 0 || Mod(p, "bonusLimiteRegurgito") > 0);
+    internal static bool Voracious(Pawn p) => Resource(p)?.def?.defName == Struggle.Voracious;
     internal static float ReleaseThreshold(Pawn p) => 30 + Mod(p, "bonusLimiteRegurgito");
     internal static float Extra(Pawn p) => 60 * Mod(p, "bonusTamanhoEngolir");
     internal static bool Fits(Pawn p, Pawn v, float max)
@@ -75,30 +73,12 @@ internal static partial class Symbiont
         return false;
     }
     static int Id(object g) => (int)(AccessTools.Field(g.GetType(), "idSimbionte")?.GetValue(g) ?? 0);
-    static void Death(Pawn __instance, DamageInfo? __0)
-    {
-        if (!installed || __instance.Dead || __instance.ParentHolder is not Hediff h ||
-            !Active(h.pawn) || h != Bodies.Holder(h.pawn) || Get(h.pawn)?.Paused == true || __0?.Instigator != h.pawn) return;
-        try
-        {
-            var v = __instance;
-            var p = h.pawn;
-            if (Escaping(p, v)) return;
-            if (GeneOf(p) is not Gene { Active: true } own || GeneOf(v) is not Gene prey || (Id(own) != 0 && Id(own) == Id(prey))) return;
-            object id = capture.Invoke(null, new object[] { v, prey });
-            if (id == null) return;
-            if (animal.Invoke(null, new object[] { v }) is Hediff parasite) v.health.RemoveHediff(parasite);
-            else if (v.genes?.GenesListForReading.Contains(prey) == true) v.genes.RemoveGene(prey);
-            else return;
-            consume.Invoke(null, new[] { p, id });
-        }
-        catch (Exception e) { Log.WarningOnce("[Omnivorous Slime] Host: " + e, 713968); }
-    }
     internal static void Sample(Pawn p, Thing t)
     {
         try
         {
-            if (GeneOf(p) is Gene { Active: true } own && identity.Invoke(null, new object[] { t }) is { } id && (Id(own) == 0 || Id(own) != Id(id)))
+            if (Resource(p) is { } own && own.def.defName == Struggle.Voracious &&
+                identity.Invoke(null, new object[] { t }) is { } id && Struggle.Absorbs(own.def.defName, Id(own), Id(id)))
                 consume.Invoke(null, new[] { p, id });
         }
         catch (Exception e) { Log.WarningOnce("[Omnivorous Slime] Sample: " + e, 713967); }

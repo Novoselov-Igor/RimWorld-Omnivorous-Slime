@@ -11,6 +11,7 @@ def analyze(paths):
     stacks = set()
     for path in paths:
         hearts = {}
+        hosts = set()
         with path.open(encoding="utf-8-sig", errors="replace") as stream:
             for number, line in enumerate(stream, start=1):
                 row = dict(t.split("=", 1) for t in line.split() if "=" in t)
@@ -40,6 +41,13 @@ def analyze(paths):
                             warnings.append(f"{tag} incubation changed inside digester")
                     except (KeyError, ValueError):
                         warnings.append(f"{tag} incomplete heart event")
+                if kind in {"symbiont_free", "symbiont_absorbed"}:
+                    host = (key, row.get("t"), row.get("host"))
+                    if host in hosts or not row.get("host"):
+                        warnings.append(f"{tag} duplicate or missing symbiont host")
+                    hosts.add(host)
+                    if kind == "symbiont_free" and (row.get("inside") != "True" or row.get("spawned") != "False"):
+                        warnings.append(f"{tag} symbiont outside digester")
                 if kind in {"struggle", "escape", "struggle_bite"}:
                     try:
                         ticks = int(row.get("ticks", 0))

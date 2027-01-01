@@ -15,6 +15,12 @@ static void Equal(float actual, float expected)
     Require(Math.Abs(actual - expected) < 0.00001f, $"Expected {expected}, got {actual}");
 }
 
+Require(!Struggle.Absorbs(null, 0, 42), "Plain slimes get live prey");
+Require(!Struggle.Absorbs("BD_Simbionte_Larval", 17, 42), "Other symbionts get live prey");
+Require(Struggle.Absorbs("BD_Simbionte_Voraz", 17, 42), "Unupgraded Voracious absorbs a rival");
+Require(!Struggle.Absorbs("BD_Simbionte_Voraz", 17, 17), "No self reward");
+Require(Struggle.Absorbs("BD_Simbionte_Voraz", 0, 42), "Unassigned ID can absorb a rival");
+Console.WriteLine("OK: live symbiont release and Voracious identity rules");
 Require(Struggle.Match(5, 2, 20, 1).Forced, "Purer victim escapes");
 Require(Struggle.Match(2, 1, 20, 1).Forced, "Biodivine beats a lower strain");
 Require(!Struggle.Match(1, 1, 1, 1).Forced, "Equal Biodivine strains");
@@ -263,6 +269,19 @@ Require(Rules.SlimeHeartName("OE_SlimeHeart_Gold") && !Rules.SlimeHeartName("OE_
 Equal(Rules.Yield(2f, 5, true), .2f);
 if (args.Length >= 2)
 {
+    var divine = Path.Combine(args[1], "3853237872", "1.7", "Defs");
+    if (Directory.Exists(divine))
+    {
+        var carrier = XDocument.Load(Path.Combine(divine, "Genes_Hospedeiro.xml")).Root.Elements("GeneDef")
+            .Single(d => (string)d.Element("defName") == Struggle.Voracious);
+        Require(carrier.Element("abilities").Elements("li").Any(a => a.Value == "BD_Engolir"), "Voracious swallow");
+        var free = XDocument.Load(Path.Combine(divine, "SimbionteLivre.xml")).Root;
+        var kind = free.Elements("PawnKindDef").Single(d => (string)d.Element("defName") == "BD_SimbionteLivre");
+        var race = free.Elements("ThingDef").Single(d => (string)d.Element("defName") == (string)kind.Element("race"));
+        Require(race.Descendants("li").Any(c => (string)c.Attribute("Class") == "Biodivino.CompProperties_SimbionteLivre"),
+            "Free symbiont must carry its identity");
+        Console.WriteLine("OK: Divine Bio Voracious and free symbiont definitions");
+    }
     var hearts = Directory.EnumerateFiles(Path.Combine(args[1], "2519492373", "1.7"), "*SlimeHearts*.xml",
         SearchOption.AllDirectories).SelectMany(path => XDocument.Load(path).Root.Elements("ThingDef"))
         .Where(d => d.Descendants("li").Any(li => (string)li.Attribute("Class") == "CompProperties_Hatcher"))
