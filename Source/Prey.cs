@@ -30,6 +30,7 @@ internal static partial class Bodies
         }
         catch (Exception e) { TraceLog.Error("corpse_damage", e); }
         Hook("TryKill", nameof(Shelter));
+        Hook("AttackPossessor", nameof(AllowCounterattack));
         try
         {
             h.Patch(AccessTools.DeclaredMethod(t, "AttackInnerThing"), transpiler: new HarmonyMethod(typeof(Bodies), nameof(GuardDamage)));
@@ -56,10 +57,14 @@ internal static partial class Bodies
 
     static bool Friend(Pawn p, Pawn other) => other != null && p.Faction != null &&
         other.Faction == p.Faction && !other.IsPrisoner && !other.HostileTo(p);
+    // A pair of symbionts already fights inside the shared stomach.
+    static bool AllowCounterattack(Hediff __instance, Pawn __1) =>
+        !Active(__instance.pawn) || Symbiont.Match(__instance.pawn, __1) == null;
+
     static bool Shelter(Hediff __instance, Pawn __3, ref bool __result)
     {
         var p = __instance.pawn;
-        if (!Active(p) || Get(p)?.Paused != true) return true;
+        if (!Active(p) || (Get(p)?.Paused != true && !Symbiont.Escaping(p, __3))) return true;
         __result = true; // Skip both sides of the attack loop for protected passengers.
         return false;
     }
@@ -72,13 +77,27 @@ internal static partial class Bodies
     internal static void Update(Processor s, int delta)
     {
         var p = s.pawn;
-        if (Inside(p) == null) { s.damageHeld = 0; return; }
+        if (Inside(p) == null) { s.struggles.Clear(); s.damageHeld = 0; return; }
         var live = List(p).OfType<Pawn>().Where(v => !v.Dead).ToArray();
+        foreach (int id in s.struggles.Keys.ToArray())
+            if (!live.Any(v => v.thingIDNumber == id))
+            {
+                s.struggles.Remove(id);
+                s.blockedLandings.Remove(id);
+            }
         if (live.Length == 0) { s.damageHeld = 0; return; }
+        int work = ShelterClock.Work(Find.TickManager.TicksGame, s.shelterUntil, delta);
+        if (s.Paused || work <= 0)
+        {
+            foreach (int id in s.struggles.Keys)
+                if (s.struggles[id] < 0) s.struggles[id] = 0;
+            return;
+        }
         foreach (var v in live)
         {
+            if (p.Dead || !p.Spawned) break;
             if (Inside(p)?.Contains(v) != true) continue;
-            if (!s.Paused) Symbiont.Resist(p, v, delta);
+            Symbiont.Resist(s, v, delta, work);
         }
     }
 
@@ -110,6 +129,8 @@ internal static partial class Bodies
     static DamageWorker.DamageResult DamageInside(Thing t, DamageInfo hit, Hediff holder)
     {
         if (Get(holder.pawn)?.Paused == true) return new DamageWorker.DamageResult();
+        if (t is Pawn v && Active(holder.pawn) && Symbiont.Escaping(holder.pawn, v))
+            return new DamageWorker.DamageResult();
         if (t is Corpse && Active(holder.pawn))
         {
             if (t.HitPoints < 20) return new DamageWorker.DamageResult();

@@ -5,6 +5,13 @@ public sealed partial class Processor
     // Store IDs, never a second reference owning a pawn. True means the
     // passenger boarded while the carrier had a Divine Bio symbiont.
     internal Dictionary<int, bool> passengers = new();
+    internal Dictionary<int, int> struggles = new();
+    internal void BeginStruggle(Pawn v)
+    {
+        struggles.Remove(v.thingIDNumber);
+        if (Symbiont.Match(pawn, v) is { Forced: true } or { Bite: > 0 })
+            struggles[v.thingIDNumber] = -elapsed;
+    }
     internal HashSet<int> blockedLandings = new();
     internal int shelterUntil, spitUntil;
     bool warned, expired;
@@ -43,6 +50,8 @@ public sealed partial class Processor
     {
         Scribe_Collections.Look(ref passengers, "os_passengers", LookMode.Value, LookMode.Value);
         passengers ??= new();
+        Scribe_Collections.Look(ref struggles, "os_struggles", LookMode.Value, LookMode.Value);
+        struggles ??= new();
         Scribe_Values.Look(ref spitUntil, "os_spitUntil");
         Scribe_Values.Look(ref shelterUntil, "os_shelterUntil");
         Scribe_Values.Look(ref warned, "os_shelterWarned");
@@ -109,12 +118,13 @@ internal static partial class Bodies
         {
             if (ok)
             {
+                s.struggles.Remove(v.thingIDNumber);
                 s.blockedLandings.Remove(v.thingIDNumber);
                 if (s.passengers.Remove(v.thingIDNumber) && s.passengers.Count == 0)
                     s.shelterUntil = Math.Min(s.shelterUntil, Find.TickManager.TicksGame);
                 if (!holder.Any(x => x is Pawn { Dead: false })) s.damageHeld = 0;
             }
-            else if (s.passengers.ContainsKey(v.thingIDNumber) && !s.blockedLandings.Add(v.thingIDNumber))
+            else if ((reason == "resistance" || s.passengers.ContainsKey(v.thingIDNumber)) && !s.blockedLandings.Add(v.thingIDNumber))
                 return false; // Keep retrying without flooding the log.
         }
         TraceLog.Event("release", p, $"target={TraceLog.Id(t)} occupant={TraceLog.Id(v)} live={t is Pawn} ok={ok} reason={reason}");

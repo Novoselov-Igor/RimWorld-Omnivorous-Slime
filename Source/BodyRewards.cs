@@ -23,7 +23,7 @@ internal static class BodyRewards
         bool alive = !__instance.Dead;
         __state = (alive, alive && __0?.Instigator is Pawn p && p != __instance &&
             __instance.ParentHolder is Hediff holder && holder.pawn == p &&
-            holder == Bodies.Holder(p) && Active(p) && Get(p)?.Paused != true);
+            holder == Bodies.Holder(p) && Active(p) && Get(p)?.Paused != true && !Symbiont.Escaping(p, __instance));
     }
 
     static void AfterKill(Pawn __instance, DamageInfo? __0, (bool alive, bool inside) __state)
@@ -116,6 +116,12 @@ internal static class BodyRewards
         float amount = BloodRules.Yield(meat, n, blood, remaining, live);
         if (donor != null) amount = float.IsFinite(donor.Value) ? Math.Clamp(donor.Value, 0, amount) : 0;
         return new("ok", live, blood, meat, n, remaining, amount);
+    }
+
+    internal static IEnumerable<string> Forecast(Pawn eater, Thing target, Processor s = null)
+    {
+        if (Symbiont.Preview(eater, target, s, out bool escaping) is { } risk) yield return risk;
+        if (!escaping && Preview(eater, target) is { } blood) yield return blood;
     }
 
     internal static string Preview(Pawn eater, Thing target)

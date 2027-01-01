@@ -27,6 +27,7 @@ internal static partial class Symbiont
             }
             h.Patch(Method("CompEstomago", "Engolir"), prefix: new HarmonyMethod(typeof(Symbiont), nameof(Route)));
             h.Patch(AccessTools.DeclaredMethod(typeof(Pawn), "Kill"), prefix: new HarmonyMethod(typeof(Symbiont), nameof(Death)));
+            wound = AccessTools.Method(TypeOf("CompEstomago"), "Ferir");
             installed = true;
             InstallDigestion(h, TypeOf("Gene_Simbionte"), TypeOf("ConfigMutacoesDef"), TypeOf("TentaculoUtil"));
             h.Patch(AccessTools.DeclaredMethod(TypeOf("CompAbilityEffect_Biomassa"), "Apply", new[] { typeof(LocalTargetInfo), typeof(LocalTargetInfo) }), prefix: new HarmonyMethod(typeof(Symbiont), nameof(AbilityRoute)));
@@ -73,26 +74,6 @@ internal static partial class Symbiont
         if (__0.Pawn is { } v && Fits(p, v, 1.2f)) Bodies.Capture(p, v);
         return false;
     }
-    internal static void Resist(Pawn p, Pawn v, int delta)
-    {
-        if (!installed) return;
-        try
-        {
-            if (GeneOf(p) is not Gene { Active: true } a || GeneOf(v) is not { } b) return;
-            int Pure(object g) => (int)AccessTools.Property(g.GetType(), "Pureza").GetValue(g);
-            int Level(object g) => (int)AccessTools.Field(g.GetType(), "nivel").GetValue(g);
-            int diff = Pure(b) - Pure(a);
-            if (diff < -2) return;
-            var organ = p.health.hediffSet.GetNotMissingParts().FirstOrDefault(x => x.def.defName is "BS_SlimeBigStomach" or "Stomach") ?? p.RaceProps.body.corePart;
-            float hp = p.health.hediffSet.GetPartHealth(organ);
-            bool release = diff > 2 && HolderAge(p) >= 180;
-            float hit = release ? hp - 1 : Math.Min(hp - 1, (Level(b) - Level(a)) * .2f * delta / 60);
-            if (release) Bodies.Drop(p, v, "resistance");
-            if (hit > 0) p.TakeDamage(new DamageInfo(DamageDefOf.Crush, hit, 999, -1, v, organ));
-        }
-        catch (Exception e) { Log.WarningOnce("[Omnivorous Slime] Resistance: " + e.Message, 713982); }
-    }
-    static int HolderAge(Pawn p) => Bodies.Holder(p)?.ageTicks ?? 0;
     static int Id(object g) => (int)(AccessTools.Field(g.GetType(), "idSimbionte")?.GetValue(g) ?? 0);
     static void Death(Pawn __instance, DamageInfo? __0)
     {
@@ -102,6 +83,7 @@ internal static partial class Symbiont
         {
             var v = __instance;
             var p = h.pawn;
+            if (Escaping(p, v)) return;
             if (GeneOf(p) is not Gene { Active: true } own || GeneOf(v) is not Gene prey || (Id(own) != 0 && Id(own) == Id(prey))) return;
             object id = capture.Invoke(null, new object[] { v, prey });
             if (id == null) return;

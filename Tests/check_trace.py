@@ -40,6 +40,15 @@ def analyze(paths):
                             warnings.append(f"{tag} incubation changed inside digester")
                     except (KeyError, ValueError):
                         warnings.append(f"{tag} incomplete heart event")
+                if kind in {"struggle", "escape", "struggle_bite"}:
+                    try:
+                        ticks = int(row.get("ticks", 0))
+                        hp, hit = float(row.get("hp", 0)), float(row.get("hit", 0))
+                        if (not 0 <= ticks <= 180 or (row.get("forced") == "True" and ticks != 180)
+                                or not math.isfinite(hp) or not 0 <= hit <= max(0, hp - 1) + .0002):
+                            warnings.append(f"{tag} invalid symbiont struggle")
+                    except ValueError:
+                        warnings.append(f"{tag} malformed symbiont struggle")
                 if kind == "nanogel":
                     try:
                         before, after = float(row["before"]), float(row["after"])

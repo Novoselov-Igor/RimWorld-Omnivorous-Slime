@@ -156,7 +156,7 @@ internal static class TraceLog
                 foreach (var b in s.Queue.Take(100)) Item(p, b, "queued");
                 foreach (var t in Bodies.List(p))
                     if (Bodies.PassengerPawn(t) is { } v)
-                        Event("occupant", p, $"target={Id(v)} corpse={t is Corpse} protected={Bodies.Protected(p, t)} blocked={s.blockedLandings.Contains(v.thingIDNumber)}");
+                        Event("occupant", p, $"target={Id(v)} corpse={t is Corpse} protected={Bodies.Protected(p, t)} blocked={s.blockedLandings.Contains(v.thingIDNumber)} struggle={Math.Max(0, s.struggles.GetValueOrDefault(v.thingIDNumber))}");
             }
     }
 

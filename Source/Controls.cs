@@ -120,7 +120,7 @@ internal static class Controls
             onGuiAction: x =>
             {
                 if (x.Thing is not { } item) return;
-                string tip = item is Pawn or Corpse ? BodyRewards.Preview(p, item) :
+                string tip = item is Pawn or Corpse ? string.Join("\n", BodyRewards.Forecast(p, item)) :
                     Processor.HasPreview(item) ? string.Join("\n", Processor.Preview(p, item)) : null;
                 if (string.IsNullOrEmpty(tip)) return;
                 const float width = 266;

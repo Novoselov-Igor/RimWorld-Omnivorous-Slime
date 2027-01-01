@@ -81,6 +81,7 @@ internal static partial class Bodies
         if (__0 is not Pawn prey) return;
         var p = __instance.pawn;
         var s = Ensure(p);
+        s.BeginStruggle(prey);
         s.passengers.Remove(prey.thingIDNumber);
         if (Friend(p, prey)) Track(s, prey);
         if (p.Spawned && (!Rules.FitsBody(p.BodySize, prey.BodySize) || Load(p) > 1.2f * Capacity(p) + .0001f))

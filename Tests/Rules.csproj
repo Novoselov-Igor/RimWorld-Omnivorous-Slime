@@ -10,6 +10,7 @@
     <Compile Include="../Source/CargoIndex.cs" Link="CargoIndex.cs"/>
     <Compile Include="../Source/BodyClaim.cs" Link="BodyClaim.cs"/>
     <Compile Include="../Source/Rules.cs" Link="Rules.cs"/>
+    <Compile Include="../Source/Struggle.cs" Link="Struggle.cs"/>
     <Compile Include="../Source/ShelterClock.cs" Link="ShelterClock.cs"/>
     <Compile Include="../Source/StackLimits.cs" Link="StackLimits.cs"/>
     <Compile Include="../Source/TenebriteRules.cs" Link="TenebriteRules.cs"/>

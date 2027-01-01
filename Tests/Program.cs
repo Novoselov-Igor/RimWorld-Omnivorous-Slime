@@ -15,6 +15,22 @@ static void Equal(float actual, float expected)
     Require(Math.Abs(actual - expected) < 0.00001f, $"Expected {expected}, got {actual}");
 }
 
+Require(Struggle.Match(5, 2, 20, 1).Forced, "Purer victim escapes");
+Require(Struggle.Match(2, 1, 20, 1).Forced, "Biodivine beats a lower strain");
+Require(!Struggle.Match(1, 1, 1, 1).Forced, "Equal Biodivine strains");
+Equal(Struggle.Match(2, 5, 1, 20).Damage(10, 60), 0);
+Equal(Struggle.Match(2, 4, 10, 13).Damage(10, 60), .6f);
+Equal(Struggle.Match(4, 2, 13, 10).Damage(10, 60), 0);
+Equal(Struggle.Match(4, 2, 10, 13).Damage(10, 30), .3f);
+Equal(Struggle.Match(4, 2, 10, 13).Damage(1.2f, 60), .2f);
+Equal(Struggle.Match(5, 2, 10, 13).Damage(10, 60), 9);
+Equal(Struggle.Match(5, 2, 10, 13).Damage(0, 60), 0);
+Equal(Struggle.Advance(-40, 60, 60), 20);
+Equal(Struggle.Advance(-40, 60, 10), 10);
+Equal(Struggle.Advance(120, 60, 0), 120);
+Equal(Struggle.Advance(120, 60, 59), 179);
+Equal(Struggle.Advance(179, 60, 60), 180);
+
 var native = new object();
 var custom = new object();
 var other = new object();

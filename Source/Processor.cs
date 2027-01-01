@@ -41,12 +41,13 @@ public sealed partial class Processor : Hediff, IThingHolder
             foreach (var b in Queue) Hazards.Track(this, b.Item);
         }
         State();
+        Scribe_Values.Look(ref elapsed, "os_elapsed");
         ExposePassengers();
         if (Scribe.mode == LoadSaveMode.PostLoadInit || Scribe.mode == LoadSaveMode.Saving)
         {
             TraceLog.FlushPending(pawn);
             TraceLog.Event(Scribe.mode == LoadSaveMode.Saving ? "save" : "load", pawn,
-                $"queue={Queue.Count} objects={Contents.Count} passengers={passengers.Count} until={shelterUntil} kg={Mass:0.####}");
+                $"queue={Queue.Count} objects={Contents.Count} passengers={passengers.Count} struggles={struggles.Count} until={shelterUntil} kg={Mass:0.####}");
             if (TraceLog.Enabled) foreach (var b in Queue.Take(20)) TraceLog.Item(pawn, b, "saved_batch");
         }
     }
