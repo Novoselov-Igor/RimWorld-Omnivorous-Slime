@@ -104,6 +104,20 @@ def analyze(paths):
                         warnings.append(f"{tag} free building has material yield")
                     else:
                         stats["free_buildings"] += 1
+                if kind == "hemogen":
+                    try:
+                        meat, nutrition, blood, remaining, base, before, after, cap = values = tuple(
+                            float(row[k]) for k in ("meat", "nutrition", "blood", "remaining", "base", "before", "after", "max"))
+                        ceiling = meat * nutrition * .0375 * blood * remaining * (1 if row["live"] == "True" else .5)
+                        if (not all(map(math.isfinite, values)) or min(values) < 0 or max(blood, remaining) > 1
+                                or row["live"] not in {"True", "False"} or base > ceiling + .00001
+                                or (row["result"] != "ok" and base != 0)
+                                or (base == 0 and before != after) or not before <= after <= cap + .00001):
+                            warnings.append(f"{tag} invalid hemogen payout")
+                        else:
+                            stats["hemogen_points"] += 100 * (after - before)
+                    except (KeyError, ValueError):
+                        warnings.append(f"{tag} incomplete hemogen event")
                 if kind == "body_split":
                     try:
                         fraction, total, offer, before, after, accepted, slime = (float(row[k]) for k in

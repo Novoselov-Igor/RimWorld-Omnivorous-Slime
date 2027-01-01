@@ -34,11 +34,14 @@ internal static class SlimePatches
             var h = new Harmony("NovoselovIgor.OmnivorousSlime");
             HarmonyMethod Hook(string name) => new(typeof(SlimePatches), name);
             h.Patch(AccessTools.DeclaredMethod(power, "TickInterval"), transpiler: Hook(nameof(ReplaceExchange)));
-            h.Patch(AccessTools.Method(engulf, "ProcessCorpseDestruction"), transpiler: Hook(nameof(ReplaceBodyReward)));
+            h.Patch(AccessTools.Method(engulf, "ProcessCorpseDestruction"),
+                postfix: new HarmonyMethod(typeof(BodyRewards), nameof(BodyRewards.WithoutFood)),
+                transpiler: Hook(nameof(ReplaceBodyReward)));
             h.Patch(AccessTools.PropertyGetter(engulf, "FoodFallRate"), postfix: Hook(nameof(NoPassiveMeal)));
             h.Patch(AccessTools.Method(props, "GetSizeThreshold"), postfix: Hook(nameof(PreyLimit)));
             h.Patch(AccessTools.Method(typeof(Thing), nameof(Thing.Ingested)), postfix: Hook(nameof(Meal)));
             enabled = true;
+            BodyRewards.Install(h);
             Controls.Install(h);
             TraceLog.Install(h);
 
@@ -173,10 +176,11 @@ internal static class SlimePatches
     {
         if (Reserve(eater) is not { } gene)
         {
+            if (Active(eater)) BodyRewards.Consume(eater, prey, false);
             food.CurLevel = original;
             return;
         }
-        float amount = Swarm.BodyNutrition(eater, prey);
+        float amount = BodyRewards.Consume(eater, prey, true);
         TraceLog.Event("body_reward", eater, $"prey={TraceLog.Id(prey)} bm={amount:R}");
         food.CurLevel += Deposit(gene, food, amount);
     }

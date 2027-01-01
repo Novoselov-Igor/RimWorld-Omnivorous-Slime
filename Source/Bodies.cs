@@ -73,7 +73,11 @@ internal static partial class Bodies
         if (!Active(__instance.pawn)) return;
         TraceLog.Event("capture", __instance.pawn, $"target={TraceLog.Id(__0)} ok={__result}");
         if (!__result) return;
-        if (__0 is Corpse) Ensure(__instance.pawn);
+        if (__0 is Corpse body)
+        {
+            BodyRewards.Recaptured(body);
+            Ensure(__instance.pawn);
+        }
         if (__0 is not Pawn prey) return;
         var p = __instance.pawn;
         var s = Ensure(p);

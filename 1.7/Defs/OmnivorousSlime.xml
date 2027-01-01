@@ -20,7 +20,7 @@
   <GeneDef>
     <defName>OS_Absorption</defName>
     <label>slime absorption</label>
-    <description>Select Swallow or right-click an item. Stacks digest one unit at a time. Durable items release some biomass gradually. Meals and drugs take effect on completion. Swallow living prey up to 95% of your current body size and regurgitate the contents of your stomach. With biomass growth, digested prey supplies the biomass reserve.</description>
+    <description>Select Swallow or right-click an item. Stacks digest one unit at a time. Durable items release some biomass gradually. Meals and drugs take effect on completion. Swallow living prey up to 95% of your current body size and regurgitate the contents of your stomach. With biomass growth, digested prey supplies the biomass reserve. To gain hemogen from whole prey, you need an active hemogen gene and the appropriate gene-granted bite. Yield depends on meat and remaining blood.</description>
     <displayCategory>BS_Slime</displayCategory>
     <iconPath>OmnivorousSlime/Absorption</iconPath>
     <prerequisite>BS_SlimeResource</prerequisite>

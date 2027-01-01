@@ -113,6 +113,7 @@ public sealed class DigesterTab : ITab
             if (Bodies.PassengerPawn(t) is { } passenger && s?.blockedLandings.Contains(passenger.thingIDNumber) == true)
                 status = T("Нет места для высадки", "No room to release");
             rows.Add($"• {t.LabelCap}   ·   {t.GetStatValue(StatDefOf.Mass):0.##} kg" + (status.Length > 0 ? $"   ·   {status}" : ""));
+            if (!Bodies.Protected(p, t) && BodyRewards.Preview(p, t) is { } blood) rows.Add("    " + blood);
         }
         if (s != null)
         {

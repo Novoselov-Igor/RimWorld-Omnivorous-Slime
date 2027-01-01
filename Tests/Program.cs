@@ -117,7 +117,36 @@ for (int i = 0; i < 10000; i++)
     Require(a.Reserve is >= 0 and <= 24 && a.ToFood >= 0 && a.ToFood <= capacity - food, "Capacity");
 }
 
-var own = new BodyClaim { Killer = 17 };
+// Only permissions from the relevant gene abilities count. An animal corpse
+// needs both animal feeding and a corpse bite able to handle nonhumans.
+var vanillaBite = BloodRules.From("Bloodfeed");
+var animalBite = BloodRules.From("VRE_AnimalFeed");
+var corpseBite = BloodRules.From("VRE_CorpseFeed");
+var organicBite = BloodRules.From("WVC_Corpsefeeder");
+Require(BloodRules.From("Unrelated") == Feeding.None && BloodRules.From("Hemogenic") == Feeding.None, "not a bite");
+Require(BloodRules.Required(false, true, false) == vanillaBite && vanillaBite != Feeding.None, "human feeding");
+Require(BloodRules.Required(false, true, true) == BloodRules.From("WVC_Hemofeeder") &&
+        BloodRules.From("VRE_SanguoFeed") == Feeding.Hemogenic, "sanguophage feeding");
+Require(BloodRules.Required(true, true, false) == animalBite &&
+        BloodRules.From("WVC_Animalfeeder") == animalBite && animalBite != vanillaBite, "animal feeding");
+Require(BloodRules.Required(false, false, false) == corpseBite &&
+        organicBite.HasFlag(corpseBite) && !vanillaBite.HasFlag(corpseBite), "human corpse feeding");
+var animalDead = BloodRules.Required(true, false, false);
+Require(!(animalBite | corpseBite).HasFlag(animalDead) && !organicBite.HasFlag(animalDead) &&
+        (organicBite | animalBite).HasFlag(animalDead), "animal corpse feeding");
+Equal(BloodRules.Yield(140, .05f, 1, 1, true), .2625f);
+Equal(BloodRules.Yield(140 * .66f, .05f, 1, 1, true), .17325f);
+Equal(BloodRules.Yield(140, .05f, .5f, .75f, false), .04921875f);
+Equal(BloodRules.Yield(140, .05f, 0, 1, true), 0);
+Equal(BloodRules.Yield(140, .05f, 1, 0, true), 0);
+Equal(BloodRules.Yield(float.NaN, .05f, 1, 1, true), 0);
+Equal(BloodRules.Yield(10, .1f, 1, 1, true), .0375f);
+Console.WriteLine("OK: feeding permissions, meat nutrition, wounds, blood loss and partial yield");
+
+var own = new BodyClaim { Killer = 17, DigestedBy = 17 };
+Require(own.KilledInside(17) && !own.KilledInside(19), "only the killer gets live prey credit");
+own.Recapture();
+Require(!own.KilledInside(17) && !own.KilledInside(0), "re-swallowed corpse requires corpse feeding");
 Equal(own.Consume(1, true, 17), 12);
 Equal(own.Consume(1, true, 17), 0);
 Equal(new BodyClaim { Killer = 17 }.Consume(1, false, 17), 6);

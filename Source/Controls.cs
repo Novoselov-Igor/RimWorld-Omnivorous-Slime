@@ -119,8 +119,10 @@ internal static class Controls
         Find.Targeter.BeginTargeting(Targets(p), x => Order(p, x.Thing), null, null, p,
             onGuiAction: x =>
             {
-                if (x.Thing is not { } item || !Processor.HasPreview(item)) return;
-                string tip = string.Join("\n", Processor.Preview(p, item));
+                if (x.Thing is not { } item) return;
+                string tip = item is Pawn or Corpse ? BodyRewards.Preview(p, item) :
+                    Processor.HasPreview(item) ? string.Join("\n", Processor.Preview(p, item)) : null;
+                if (string.IsNullOrEmpty(tip)) return;
                 const float width = 266;
                 float height = Text.CalcHeight(tip, width - 16) + 10;
                 var pos = GenUI.GetMouseAttachedWindowPos(width, height + 40);
@@ -345,7 +347,8 @@ public sealed class SwallowProvider : FloatMenuOptionProvider
         string label = action + " · " + t.Label;
         if (reason != null) return new FloatMenuOption(label + " (" + reason + ")", null);
         var option = new FloatMenuOption(label, () => Controls.Order(p, t));
-        if (Processor.HasPreview(t)) option.tooltip = new TipSignal(string.Join("\n", Processor.Preview(p, t)));
+        if (t is Corpse && BodyRewards.Preview(p, t) is { } blood) option.tooltip = new TipSignal(blood);
+        else if (Processor.HasPreview(t)) option.tooltip = new TipSignal(string.Join("\n", Processor.Preview(p, t)));
         return option;
     }
 }
