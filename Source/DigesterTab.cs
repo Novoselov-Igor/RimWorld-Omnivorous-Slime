@@ -64,7 +64,14 @@ public sealed class DigesterTab : ITab
             }
         }
         else if (Widgets.ButtonText(new Rect(16, 203, 146, 32), T("Поглотить", "Swallow"))) Controls.Target(p);
-        if (Widgets.ButtonText(new Rect(168, 203, 157, 32), T("Выплюнуть вещь", "Spit out item")))
+        var ejectRect = new Rect(168, 203, 157, 32);
+        var urgent = s?.Urgent;
+        if (Hazards.Expired(urgent?.Item))
+        {
+            Widgets.Label(ejectRect, T("Сброс закрыт", "Ejection locked"));
+            TooltipHandler.TipRegion(ejectRect, Hazards.TooLate);
+        }
+        else if (Widgets.ButtonText(ejectRect, T("Выплюнуть вещь", "Spit out item")))
         {
             bool item = s?.Queue.Any(b => b.Item != null) == true;
             if (!item && !bodies.Any(t => t is not Pawn)) Reject(T("Нет целых предметов", "No intact items"), p);
@@ -75,6 +82,9 @@ public sealed class DigesterTab : ITab
             Bodies.ReleaseMenu(p);
         }
         var rows = new List<string>();
+        if (urgent != null)
+            rows.Add(Hazards.Expired(urgent.Item) ? Hazards.TooLate :
+                T("Сначала выйдет ", "First to eject ") + urgent.Item.Label + Hazards.Timer(urgent.Item));
         if (s is { passengers.Count: > 0 })
         {
             rows.Add(s.Paused ? T("Пауза пищеварения  ·  осталось ", "Digestion paused  ·  time left ") +
@@ -118,7 +128,7 @@ public sealed class DigesterTab : ITab
             bool blocked = false;
             if (next != null)
             {
-                float expected = s.Queue.Sum(b => b.RemainingYield);
+                float expected = s.Queue.Where(b => !Hazards.Armed(b.Item)).Sum(b => b.RemainingYield);
                 string total = T("В очереди", "Queued");
                 rows.Add($"{total}  ·  +{expected:0.####} BM  ·  +{expected / 6:P2}");
             }
@@ -131,7 +141,14 @@ public sealed class DigesterTab : ITab
                     continue;
                 }
                 string prefix = (b == next && !s.Paused ? "▶ " : "• ") + (b.Danger ? "⚠ " : "");
-                rows.Add(prefix + label + "   " + (b == next ? b.UnitProgress.ToString("P0") : "") + Hazards.Timer(b.Item));
+                rows.Add(prefix + label + "   " + (b == next && !Hazards.Armed(b.Item) ? b.UnitProgress.ToString("P0") : "") + Hazards.Timer(b.Item));
+                if (Hazards.Armed(b.Item))
+                {
+                    rows.Add(Hazards.Expired(b.Item) ? "    " + Hazards.TooLate :
+                        T("    Опасность! После сброса отсчёт продолжится.", "    Danger! Ejection will not stop the fuse."));
+                    blocked = true;
+                    continue;
+                }
                 if (b.Item is { } item && Processor.HasPreview(item))
                     foreach (string line in Processor.Preview(p, item, b.Condition)) rows.Add("    " + line);
                 if (b.M.Parts != null)
@@ -143,11 +160,11 @@ public sealed class DigesterTab : ITab
                 float hours = s.RemainingHours(b, remainingLoad, cap);
                 if (b.M.Tenebrite)
                     crystalHours += TenebriteRules.ActiveHours(b.RemainingTenebriteWork, remainingLoad - .5f * b.Weight, cap, p.BodySize);
-                blocked |= Hazards.Armed(b.Item);
                 if (!blocked && g != null && f != null) forecast.Batch(hours * hourly, b.RemainingYield, b.Count);
                 wait += hours;
                 remainingLoad -= b.Weight;
-                rows.Add($"    {b.Weight:0.###} kg    +{b.RemainingYield:0.####} BM    ≈ {wait:0.##} " + T("ч до конца", "h to finish"));
+                rows.Add($"    {b.Weight:0.###} kg    +{b.RemainingYield:0.####} BM" +
+                    (blocked ? "" : $"    ≈ {wait:0.##} " + T("ч до конца", "h to finish")));
             }
             if (crystalHours > 0 && !blocked)
                 rows.Insert(header, Tenebrite.Forecast(p, crystalHours));

@@ -168,7 +168,7 @@ internal sealed class Batch : IExposable
     internal float RemainingYield => M.Nutrition * Math.Max(0, Count * Condition - Released);
     internal int Count => Item?.stackCount ?? 1;
     internal float Weight => Count * M.Weight;
-    internal bool Danger => M.Name == "BOR_Neutronium" || Item?.TryGetComp<CompExplosive>() != null;
+    internal bool Danger => Item?.def.defName == "BOR_Neutronium" || Item?.TryGetComp<CompExplosive>() != null;
     public void ExposeData()
     {
         Scribe_Values.Look(ref Index, "index", -1);

@@ -160,6 +160,15 @@ Require(Rules.PassengerExit(false, true, false, true, false) == null, "Wait for 
 Require(Rules.PassengerExit(true, true, false, true, false) == "passenger_died", "Protect remains");
 Console.WriteLine("OK: passenger release, allegiance, symbiont loss and death");
 
+Require(Rules.WickStep(20, 120, 100, true) == (100, false), "Do not shorten a newly armed fuse");
+Require(Rules.WickStep(21, 120, 100, true) == (100, true), "Delegate one tick to CompExplosive");
+Require(Rules.WickStep(80, 120, 99, false) == (40, false), "Travel preserves the absolute deadline");
+Require(Rules.WickStep(121, 120, 40, false) == (1, false), "Never detonate without a map");
+Require(Rules.WickStep(125, 120, 1, true) == (1, true), "Overdue on arrival");
+Require(Rules.FuseTime(1) != Rules.FuseTime(0), "Never round away an active warning");
+Equal(Rules.NeutroniumRadius(1250), 4.5f);
+Equal(Rules.NeutroniumRadius(10000), 9);
+Console.WriteLine("OK: native wick, travel, delayed detonation and neutronium limit");
 Require(Rules.SpitRange(7, -3, 7.9f) && !Rules.SpitRange(7, 4, 7.9f) &&
     !Rules.SpitRange(0, 0, 7.9f) && !Rules.SpitRange(8, 0, 7.9f), "Spit range includes diagonals and excludes caster");
 Require(Rules.CanPay(8, 8) && Rules.CanPay(0, 0) && !Rules.CanPay(7.99f, 8) &&

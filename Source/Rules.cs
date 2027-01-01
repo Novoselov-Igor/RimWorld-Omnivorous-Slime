@@ -2,6 +2,20 @@ namespace OmnivorousSlime;
 
 internal static class Rules
 {
+    // CompTick subtracts one before testing for detonation. While traveling,
+    // leave the component armed at one tick even if its deadline has passed.
+    internal static (int ticks, bool advance) WickStep(int now, int end, int current, bool onMap)
+    {
+        int left = Math.Max(0, end - now);
+        if (!onMap || left > 0 && current == left) return (Math.Max(1, left), false);
+        return (left + 1, true);
+    }
+
+    internal static float NeutroniumRadius(int count) =>
+        Math.Clamp(9 * MathF.Sqrt(Math.Max(0, count) / 5000f), .8f, 9f);
+    internal static string FuseTime(int ticks) =>
+        $"{Math.Ceiling(Math.Max(0, ticks) / 6d) / 10:0.0} s";
+
     internal static bool SpitRange(int dx, int dz, float range) =>
         (dx != 0 || dz != 0) && range > 0 && dx * dx + dz * dz <= range * range;
     internal static bool CanPay(float reserve, float price) =>

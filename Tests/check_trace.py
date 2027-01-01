@@ -33,7 +33,8 @@ def analyze(paths):
                             warnings.append(f"{tag} shelter exceeds five hours")
                     except (KeyError, ValueError):
                         warnings.append(f"{tag} invalid shelter deadline")
-                if kind == "spit":
+                # Up to 0.2.9 the item ejection snapshot also used "spit".
+                if kind == "spit" and "queue" not in row:
                     try:
                         cost, paid = float(row["cost"]), float(row["paid"])
                         if (not math.isfinite(cost) or cost < 0 or int(row["until"]) < int(row["t"])
@@ -43,6 +44,23 @@ def analyze(paths):
                             stats["spit_spent"] += paid
                     except (KeyError, ValueError):
                         warnings.append(f"{tag} incomplete spit event")
+                if kind in {"wick_start", "wick_end", "neutronium_end"}:
+                    try:
+                        left = int(row["until"]) - int(row["t"])
+                        if (kind == "wick_start") != (left > 0):
+                            warnings.append(f"{tag} inconsistent fuse deadline")
+                    except (KeyError, ValueError):
+                        warnings.append(f"{tag} missing fuse deadline")
+                if kind == "caravan_meal":
+                    try:
+                        units = int(row["count"])
+                        nutrition = float(row["nutrition"])
+                        if units < 1 or not math.isfinite(nutrition) or nutrition < 0:
+                            warnings.append(f"{tag} invalid caravan portion")
+                        else:
+                            stats["caravan_units"] += units
+                    except (KeyError, ValueError):
+                        warnings.append(f"{tag} missing caravan portion")
                 if kind == "shelter_clock":
                     try:
                         if int(row["left"]) != max(0, int(row["until"]) - int(row["t"])):

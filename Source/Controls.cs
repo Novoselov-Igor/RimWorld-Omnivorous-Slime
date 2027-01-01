@@ -1,3 +1,4 @@
+using RimWorld.Planet;
 using UnityEngine;
 using System.Runtime.CompilerServices;
 namespace OmnivorousSlime;
@@ -40,6 +41,7 @@ internal static class Controls
         Bodies.Install(h);
         Corrosion.Install(h);
         Hazards.Install(h);
+        Travel.Install(h);
     }
     static void Holders(Pawn __instance, List<IThingHolder> __0)
     {
@@ -74,6 +76,30 @@ internal static class Controls
             action = () => Target(p)
         });
         if (Spit.Command(p) is { } spit) __result = __result.Append(spit);
+        if (Get(p) is { Urgent: { } risk } processor)
+        {
+            bool locked = Hazards.Expired(risk.Item);
+            var eject = new Command_Action
+            {
+                defaultLabel = locked ? T("Сброс закрыт", "Ejection locked") : T("Сброс", "Eject") + Hazards.Timer(risk.Item),
+                defaultDesc = risk.Item.Label + "\n" + T(
+                    "Выплюнуть одну стопку с ближайшим срабатыванием. Она окажется рядом со слизью. Отсчёт продолжится!",
+                    "Eject the stack closest to detonation beside the slime. The fuse will keep burning!"),
+                icon = risk.Item.def.uiIcon,
+                groupable = false,
+                action = () =>
+                {
+                    if (Get(p) == processor && p.Spawned && processor.Urgent is { } current && !processor.Spit(true))
+                        Reject(Hazards.Expired(current.Item) ? Hazards.TooLate : T("Нет места для сброса", "No room to eject"), p);
+                }
+            };
+            if (locked)
+            {
+                eject.defaultDesc = Hazards.TooLate;
+                eject.Disable(Hazards.TooLate);
+            }
+            __result = __result.Append(eject);
+        }
     }
     internal static TargetingParameters Targets(Pawn p) => new()
     {
@@ -137,16 +163,31 @@ internal static class Controls
     {
         var t = __instance;
         var p = __0;
-        if (t == Finishing || !Active(p) || !p.Spawned || t.Destroyed || t.def.category != ThingCategory.Item ||
+        if (t == Finishing || !Active(p) || t.Destroyed || t.def.category != ThingCategory.Item ||
             !Material.Meal(t)) return true;
+        var caravan = p.Spawned ? null : p.GetCaravan();
+        if (!p.Spawned && (caravan == null || t.GetCaravan() != caravan)) return true;
+        if (caravan != null && Travel.Waiting(Get(p), t))
+        {
+            __result = 0;
+            return false;
+        }
         var m = Material.For(t, p);
         int limit = t.def.ingestible.maxNumToIngestAtOnce;
         int count = m.Nutrition > 0 ? Math.Max(1, (int)Math.Ceiling(__1 / m.Nutrition)) : 1;
         count = Math.Min(count, Math.Min(t.stackCount, limit > 0 ? limit : int.MaxValue));
-        bool ordered = p.CurJob?.playerForced == true;
+        bool ordered = p.Spawned && p.CurJob?.playerForced == true;
+        if (caravan != null && t.def.IsDrug) count = 1;
         int n = Rules.FitMeal(Capacity(p), Load(p), m.Weight, count, ordered);
         TraceLog.Event("meal", p, $"item={TraceLog.Id(t)} forced={ordered} requested={count} accepted={n} nutrition={m.Nutrition:R}");
-        if (n > 0) Ensure(p).Store(t, n, m);
+        if (n > 0)
+        {
+            if (Ensure(p).Store(t, n, m) && caravan != null)
+            {
+                caravan.RecacheInventory();
+                TraceLog.Event("caravan_meal", p, $"item={t.def.defName} count={n} nutrition={m.Nutrition:R}");
+            }
+        }
         else if (ordered) Reject(T("Переработчик заполнен", "Digester is full"), p);
         __result = 0;
         return false;
@@ -249,7 +290,7 @@ internal static class Controls
         float cap = Capacity(p), load = Load(p);
         n = Rules.Fit(cap * 1.2f - load, m.Weight, t.def.IsDrug ? 1 : t.stackCount);
         bool over = load + n * m.Weight > cap + .0001f;
-        bool risk = t.TryGetComp<CompExplosive>() != null || m.Name == "BOR_Neutronium";
+        bool risk = t.TryGetComp<CompExplosive>() != null || t.def.defName == "BOR_Neutronium";
         bool unique = Bodies.Unique(t);
         if (!over && !risk && !unique && !m.Tenebrite)
         {
@@ -258,7 +299,13 @@ internal static class Controls
         }
         var text = $"{t.LabelNoCount} × {n}   ·   {n * m.Weight:0.###} kg   ·   +{n * m.Nutrition * Wear.Available(t, m):0.####} BM";
         if (over) text += T("\nПерегруз!", "\nOverload!");
-        if (risk) text += T("\nВзрывоопасно! ", "\nExplosive! ") + t.TryGetComp<CompExplosive>()?.Props.explosiveDamageType?.label;
+        if (risk)
+        {
+            text += T("\nВзрывоопасно! ", "\nExplosive! ") +
+                (t.def.defName == "BOR_Neutronium" ? T("Огонь", "Fire") : t.TryGetComp<CompExplosive>()?.Props.explosiveDamageType?.label);
+            if (Hazards.Armed(t))
+                text += Hazards.Timer(t) + T("\nПоглощение не остановит отсчёт.", "\nSwallowing will not stop the fuse.");
+        }
         if (m.Tenebrite) text += Tenebrite.Warning(p, n * m.TenebriteWork, GrossLoad(p) + .5f * n * m.Weight);
         if (!m.Food) text += T("\nВремя на пустой желудок, ч ≈ ", "\nTime if empty, hours ≈ ") + (m.Hours * n * (1 + .25f * n * m.Weight / cap) / p.BodySize).ToString("0.##");
         if (Processor.HasPreview(t)) text += "\n" + string.Join("\n", Processor.Preview(p, t));

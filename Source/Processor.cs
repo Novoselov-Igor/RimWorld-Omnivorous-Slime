@@ -35,7 +35,11 @@ public sealed partial class Processor : Hediff, IThingHolder
             }
         }
         Scribe_Collections.Look(ref Queue, "queue", LookMode.Deep);
-        if (Scribe.mode == LoadSaveMode.PostLoadInit) RestoreQueue();
+        if (Scribe.mode == LoadSaveMode.PostLoadInit)
+        {
+            RestoreQueue();
+            foreach (var b in Queue) Hazards.Track(this, b.Item);
+        }
         State();
         ExposePassengers();
         if (Scribe.mode == LoadSaveMode.PostLoadInit || Scribe.mode == LoadSaveMode.Saving)
@@ -50,16 +54,21 @@ public sealed partial class Processor : Hediff, IThingHolder
     internal bool Store(Thing t, int count, Material m)
     {
         if (count < 1 || t.Destroyed || count > t.stackCount) return false;
+        var wick = t.TryGetComp<CompExplosive>();
+        int fuse = wick is { wickStarted: true } ? Math.Max(1, wick.wickTicksLeft) : -1;
+        var instigator = fuse > 0 ? Hazards.Source(wick) : null;
         Thing piece;
         if (t.holdingOwner is { } holder && holder.Owner is not Map)
         {
             if (holder == Contents || holder.TryTransferToContainer(t, Contents, count, out piece, false) <= 0) return false;
+            Hazards.RestoreWick(piece, fuse, instigator);
         }
         else
         {
             piece = t.SplitOff(count);
             if (piece == null) return false;
             if (piece.Spawned) piece.DeSpawn();
+            Hazards.RestoreWick(piece, fuse, instigator);
             if (!Contents.TryAdd(piece, false))
             {
                 ReturnItem(pawn, piece);
@@ -74,6 +83,7 @@ public sealed partial class Processor : Hediff, IThingHolder
     {
         var batch = new Batch { Item = piece, M = m };
         Queue.Add(batch);
+        Hazards.Track(this, piece);
         TraceLog.Item(pawn, batch, "store");
         TraceLog.State(pawn, "stored", this);
     }
@@ -86,11 +96,19 @@ public sealed partial class Processor : Hediff, IThingHolder
         else last.M = last.M.Scale(1 + m.Weight / last.Weight);
     }
 
-    internal bool Spit()
+    internal Batch Urgent => Queue.Where(x => Hazards.Armed(x.Item)).MinBy(x => Hazards.Remaining(x.Item));
+
+    internal bool Spit(bool emergency = false)
     {
-        var b = Queue.Where(x => Hazards.Armed(x.Item)).OrderBy(x => Hazards.Remaining(x.Item)).FirstOrDefault() ??
-              Queue.LastOrDefault(x => x.Item != null);
+        var b = Urgent ?? (emergency ? null : Queue.LastOrDefault(x => x.Item != null));
         if (b == null || !pawn.Spawned) return false;
+        // A paused game or a queued click can run before the first map tick.
+        // Never substitute another stack once the most urgent one is locked.
+        if (Hazards.Expired(b.Item))
+        {
+            TraceLog.Event("spit_locked", pawn, $"item={TraceLog.Id(b.Item)}");
+            return false;
+        }
         TraceLog.Item(pawn, b, "spit_attempt");
         if (!Contents.TryDrop(b.Item, pawn.Position, pawn.Map, ThingPlaceMode.Near, out Thing _))
         {
@@ -98,7 +116,7 @@ public sealed partial class Processor : Hediff, IThingHolder
             return false;
         }
         Queue.Remove(b);
-        TraceLog.State(pawn, "spit", this);
+        TraceLog.State(pawn, "spit_item", this);
         return true;
     }
     public override void Notify_PawnDied(DamageInfo? dinfo, Hediff culprit = null)
@@ -133,7 +151,7 @@ public sealed partial class Processor : Hediff, IThingHolder
         if (pawn.Spawned)
         {
             if (Queue.Any(b => b.ReturnOnly))
-                Queue.RemoveAll(b => b.ReturnOnly && ReturnItem(pawn, b.Item));
+                Queue.RemoveAll(b => b.ReturnOnly && !Hazards.Expired(b.Item) && ReturnItem(pawn, b.Item));
             Hazards.Update(this, ticks);
             if (pawn.Dead) return;
             oversized = Bodies.ReleaseOversized(pawn);
@@ -293,6 +311,7 @@ public sealed partial class Processor : Hediff, IThingHolder
         var t = Contents.Take(b.Item, 1);
         if (last || t == null) Queue.Remove(b);
         if (t == null) return;
+        Travel.Refresh(pawn);
         if (m.Food && t.IngestibleNow)
         {
             // Call the real ingestion path once. The existing postfix routes nutrition.
