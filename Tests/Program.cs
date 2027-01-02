@@ -355,6 +355,34 @@ Equal(Rules.Slow(1.2f), .45f);
 Equal(Rules.Fade(30000), 1);
 Equal(Rules.Fade(45000), .5f);
 Equal(Rules.Fade(60000), 0);
+
+var mythril = PreciousValue.Raw("OE_Mythril", 15, 1).Scale(20);
+var allStuff = PreciousValue.Raw("AllStuff", 1000, .75f);
+Equal(mythril.Social, .09f);
+Equal(mythril.Negotiation, .06f);
+Equal(mythril.Scale(.5f).Social, .045f);
+Equal(allStuff.Social, .1125f);
+Equal(allStuff.Negotiation, .075f);
+Equal((mythril + allStuff).Social, .135f);
+Equal((allStuff + mythril).Negotiation, .09f);
+Equal((allStuff + mythril.Scale(2)).Strength, 1);
+Equal((mythril.Scale(Rules.Fade(45000)) + allStuff).Strength, .825f);
+Equal((mythril.Scale(Rules.Fade(60000)) + allStuff).Strength, .75f);
+Equal(PreciousValue.Raw("BOR_Neutronium", 1000, 1).Strength, 0);
+Equal(PreciousValue.Raw("Broken", float.NaN, 1).Strength, 0);
+Equal(PreciousValue.Raw("Broken", -10, 1).Strength, 0);
+Equal(PreciousValue.Raw("AC_Pearl", 25, 1).Scale(20).Strength, 1);
+for (int price = 0; price <= 1200; price += 10)
+{
+    var raw = new PreciousValue(price, 0);
+    var universal = new PreciousValue(0, price);
+    Equal(universal.Strength, .75f * raw.Strength);
+    Equal((raw + universal).Strength, (universal + raw).Strength);
+    Equal((raw + universal).Strength, Math.Min(price, 500) / 500f +
+        .75f * Math.Min(price, Math.Max(0, 500 - price)) / 500);
+}
+Console.WriteLine("OK: precious material limits, mixed portions, wear and decay");
+
 Equal(Rules.Decay(Rules.Decay(Rules.Decay(6))), 0);
 Equal(Rules.Limit(300, 60f / 300), 240);
 Equal(Rules.Limit(300, 60f / 300) - (240 - 60), 60);

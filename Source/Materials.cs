@@ -8,6 +8,17 @@ internal record struct Material(string Name, string Kind, float Weight, float Nu
     internal bool Food => Kind == "Food";
     internal int Priority => Food ? 0 : Organic ? 1 : 2;
     internal Material[] Parts { get; init; }
+    // A flat product can contain both types of ingredient even when its
+    // digestion uses a single phase. Old saves only stored Price and Benefit.
+    internal float? UniversalPrice { get; init; }
+    internal PreciousValue Valuables => Parts != null ? SumValues(Parts) :
+        UniversalPrice is { } u ? new PreciousValue(Price, u) : PreciousValue.Raw(Name, Price, Benefit);
+    internal static PreciousValue SumValues(IEnumerable<Material> parts)
+    {
+        PreciousValue result = default;
+        foreach (var part in parts) result += part.Valuables;
+        return result;
+    }
     internal bool Tenebrite => Name == TenebriteRules.Crystal || Parts?.Any(x => x.Name == TenebriteRules.Crystal) == true;
     internal float Share => Parts == null ? 1 : Weight / Math.Max(.000001f, Parts.Sum(x => x.Weight));
     internal float TenebriteWork => Parts == null ? (Tenebrite ? Hours : 0) :
@@ -49,8 +60,11 @@ internal record struct Material(string Name, string Kind, float Weight, float Nu
         float time = special > 0 ? special / (name == "BOR_Neutronium" ? 5000 : 75) : Rules.Hours(kind) * mass * k / 93.75f;
         bool precious = name != "BOR_Neutronium" && (Factor("Beauty") >= 2 ||
             name is "Gold" or "Silver" or "AC_Pearl" or "AC_Nacre" or "AC_TideCrystal" or "SC_CoinHoard" ||
-            m.statBases?.Any(x => x.stat.defName == "RoyalFavorValue" && x.value > 0) == true);
-        return new(name, kind, mass, value, time, k, multi ? .75f : 1, precious ? m.BaseMarketValue : 0, special > 0);
+            (m.statBases?.Any(x => x.stat.defName == "RoyalFavorValue" && x.value > 0) == true &&
+             (s != null || (!m.IsWeapon && !m.IsApparel && m.CostList.NullOrEmpty() && m.CostStuffCount == 0))));
+        float price = precious
+            ? m.statBases?.FirstOrDefault(x => x.stat.defName == "MarketValue")?.value ?? m.BaseMarketValue : 0;
+        return new(name, kind, mass, value, time, k, multi ? PreciousValue.UniversalFactor : 1, price, special > 0);
     }
 
     internal static bool Meal(Thing t) => t is not (Corpse or MinifiedThing or Building) && t.def.ingestible != null && t.IngestibleNow &&
@@ -105,7 +119,7 @@ internal record struct Material(string Name, string Kind, float Weight, float Nu
                 // A heavy finished item cannot contain more crystals than
                 // its recipe. Keep its full load even when the dose is capped.
                 return Combine(d.defName, parts.Select(x => x.Tenebrite && factor > 1
-                    ? x with { Weight = x.Weight * factor } : x.Scale(factor)), 1);
+                    ? x with { Weight = x.Weight * factor } : x.Scale(factor) with { Price = x.Price }), 1);
             }
         }
         // A single-stuff product is not necessarily one crystal. Match the
@@ -117,7 +131,18 @@ internal record struct Material(string Name, string Kind, float Weight, float Nu
             if (units > 0)
                 return From(crystal, crystal.BaseMass, p).Scale(units) with { Weight = kg };
         }
-        return From(d, kg, p, t.Stuff);
+        var result = From(d, kg, p, t.Stuff);
+        if (d.stuffProps != null || d.IsDrug || d.defName == "BOR_Neutronium") return result;
+        // Count paid ingredients independently of the final item's weight,
+        // quality and market value. Do not change the digestion phases.
+        if (t.Stuff != null && d.CostStuffCount > 0)
+            result.Price *= d.CostStuffCount / Math.Max(.001f, t.Stuff.VolumePerUnit);
+        if (d.CostList is not { Count: > 0 } list) return result;
+        var paid = t.Stuff == null ? default : result.Valuables;
+        foreach (var cost in list)
+            if (cost.thingDef is { } raw && cost.count > 0)
+                paid += From(raw, raw.BaseMass, p).Valuables.Scale(cost.count);
+        return result with { Price = paid.Regular, UniversalPrice = paid.Universal };
     }
 
     internal static Material InertBuilding(string name, float kg) =>
@@ -130,7 +155,11 @@ internal record struct Material(string Name, string Kind, float Weight, float Nu
         return new Material(name, "Mixed", ordered.Sum(x => x.Weight) * remaining, ordered.Sum(x => x.Nutrition),
             ordered.Sum(x => x.Hours) * remaining, 1, 1, 0) { Parts = ordered };
     }
-    internal Material Scale(float n) => this with { Weight = Weight * n, Nutrition = Nutrition * n, Hours = Hours * n, Price = Price * n };
+    internal Material Scale(float n) => this with
+    {
+        Weight = Weight * n, Nutrition = Nutrition * n, Hours = Hours * n,
+        Price = Price * n, UniversalPrice = UniversalPrice * n
+    };
 }
 
 internal sealed class Batch : IExposable
@@ -208,7 +237,9 @@ internal sealed class Batch : IExposable
         Scribe_Values.Look(ref k, "k", 1);
         Scribe_Values.Look(ref b, "benefit", 1);
         Scribe_Values.Look(ref v, "price");
+        float extra = m.UniversalPrice ?? -1;
+        Scribe_Values.Look(ref extra, "universalPrice", -1f);
         Scribe_Values.Look(ref s, "special");
-        return new Material(name, kind, w, n, h, k, b, v, s) { Parts = m.Parts };
+        return new Material(name, kind, w, n, h, k, b, v, s) { Parts = m.Parts, UniversalPrice = extra < 0 ? null : extra };
     }
 }

@@ -121,7 +121,7 @@ internal static class Controls
             {
                 if (x.Thing is not { } item) return;
                 string tip = item is Pawn or Corpse ? string.Join("\n", BodyRewards.Forecast(p, item)) :
-                    Processor.HasPreview(item) ? string.Join("\n", Processor.Preview(p, item)) : null;
+                    ItemTip(p, item);
                 if (string.IsNullOrEmpty(tip)) return;
                 const float width = 266;
                 float height = Text.CalcHeight(tip, width - 16) + 10;
@@ -195,6 +195,21 @@ internal static class Controls
         __result = 0;
         return false;
     }
+    internal static string ItemTip(Pawn p, Thing t)
+    {
+        if (!Item(t) || t is Corpse or MinifiedThing { InnerThing: null } || Hazards.Armed(t)) return null;
+        string tip = Processor.HasPreview(t) ? string.Join("\n", Processor.Preview(p, t)) : null;
+        if (t.def.ingestible != null || Obsidia.Heart(t) != null) return tip;
+        var m = Material.For(t, p);
+        var values = m.Valuables;
+        if (values.Strength <= 0) return tip;
+        int n = Rules.Fit(1.2f * Capacity(p) - Load(p), m.Weight, t.stackCount);
+        if (n <= 0) return tip;
+        var line = Processor.ValueLine(values.Scale(n * Wear.Available(t, m)));
+        if (line == null) return tip;
+        return (string.IsNullOrEmpty(tip) ? "" : tip + "\n") + $"×{n}  " + line;
+    }
+
     internal static bool Item(Thing t) => t is Corpse || (t != null && t.def.category == ThingCategory.Item && t.def.EverHaulable);
     internal static string Blocked(Pawn p, Thing t)
     {
@@ -301,6 +316,8 @@ internal static class Controls
             return;
         }
         var text = $"{t.LabelNoCount} × {n}   ·   {n * m.Weight:0.###} kg   ·   +{n * m.Nutrition * Wear.Available(t, m):0.####} BM";
+        if (!Hazards.Armed(t) && Processor.ValueLine(m.Valuables.Scale(n * Wear.Available(t, m))) is { } valueLine)
+            text += "\n" + valueLine;
         if (over) text += T("\nПерегруз!", "\nOverload!");
         if (risk)
         {
@@ -348,7 +365,7 @@ public sealed class SwallowProvider : FloatMenuOptionProvider
         if (reason != null) return new FloatMenuOption(label + " (" + reason + ")", null);
         var option = new FloatMenuOption(label, () => Controls.Order(p, t));
         if (t is Corpse && BodyRewards.Preview(p, t) is { } blood) option.tooltip = new TipSignal(blood);
-        else if (Processor.HasPreview(t)) option.tooltip = new TipSignal(string.Join("\n", Processor.Preview(p, t)));
+        else if (Controls.ItemTip(p, t) is { Length: > 0 } tip) option.tooltip = new TipSignal(tip);
         return option;
     }
 }

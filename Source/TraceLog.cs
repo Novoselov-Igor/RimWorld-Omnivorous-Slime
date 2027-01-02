@@ -139,7 +139,8 @@ internal static class TraceLog
             var held = Bodies.Measure(p);
             FlushPending(p);
             float goal = g == null ? 0 : SlimePatches.Goal(g);
-            Event(reason, p, $"size={p.BodySize:R} kg={s?.Mass ?? 0:0.####} bodies={held.charged:0.####} grossBodies={held.gross:0.####} capacity={Capacity(p):0.####} bm={g?.Value * 6:R} goal={goal * 6:R} food={food?.CurLevel:R} stomach={food?.MaxLevel:R} queue={s?.Queue.Count ?? 0} device={s?.CurrentDevice.Part ?? "-"} charge={s?.CurrentDevice.Charge ?? 0:0.#####} shelterTicks={s?.ShelterLeft ?? 0} next={Id(b?.Item)} part={b?.Current.Name} count={b?.Count} progress={b?.Progress:0.####} hp={b?.Item?.HitPoints} phase={b?.Phase} paidFraction={b?.Released:0.######} remaining={b?.RemainingYield:0.######}");
+            var v = s?.CurrentValuables ?? default;
+            Event(reason, p, $"size={p.BodySize:R} kg={s?.Mass ?? 0:0.####} bodies={held.charged:0.####} grossBodies={held.gross:0.####} capacity={Capacity(p):0.####} bm={g?.Value * 6:R} goal={goal * 6:R} food={food?.CurLevel:R} stomach={food?.MaxLevel:R} queue={s?.Queue.Count ?? 0} device={s?.CurrentDevice.Part ?? "-"} charge={s?.CurrentDevice.Charge ?? 0:0.#####} shelterTicks={s?.ShelterLeft ?? 0} next={Id(b?.Item)} part={b?.Current.Name} count={b?.Count} progress={b?.Progress:0.####} hp={b?.Item?.HitPoints} phase={b?.Phase} paidFraction={b?.Released:0.######} remaining={b?.RemainingYield:0.######} precious={v.Regular:R} universal={v.Universal:R} social={v.Social:R} negotiation={v.Negotiation:R}");
         }
         catch (Exception e) { Error("snapshot", e); }
     }

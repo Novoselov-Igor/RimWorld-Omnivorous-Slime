@@ -41,6 +41,18 @@ def analyze(paths):
                             warnings.append(f"{tag} incubation changed inside digester")
                     except (KeyError, ValueError):
                         warnings.append(f"{tag} incomplete heart event")
+                if "precious" in row:
+                    try:
+                        a, b, social, negotiation = (float(row[k]) for k in
+                            ("precious", "universal", "social", "negotiation"))
+                        first = min(500, a)
+                        strength = (first + .75 * min(500 - first, b)) / 500
+                        if (not all(math.isfinite(x) and x >= 0 for x in (a, b, social, negotiation))
+                                or abs(social - .15 * strength) > .000001
+                                or abs(negotiation - .10 * strength) > .000001):
+                            warnings.append(f"{tag} incorrect precious material bonus")
+                    except (KeyError, ValueError):
+                        warnings.append(f"{tag} incomplete precious material state")
                 if "charge" in row:
                     try:
                         if not 0 <= float(row["charge"]) <= 75:

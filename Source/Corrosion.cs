@@ -240,7 +240,9 @@ internal static class Corrosion
             "Destruction only. No biomass or material bonuses.") :
             string.Join(", ", parts.OrderBy(x => x.Priority).Select(x =>
                 $"{DefDatabase<ThingDef>.GetNamedSilentFail(x.Name)?.label ?? x.Name} {x.Weight * ratio:0.##} kg"));
+        var valueLine = Processor.ValueLine(Material.SumValues(parts).Scale(ratio));
         return b.LabelCap + "\n" + info + $"   ·   +{parts.Sum(x => x.Nutrition) * ratio:0.###} BM" +
+          (valueLine == null ? "" : "\n" + valueLine) +
           T("\nРазъедание без пауз ≈ ", "\nDissolving without pauses ≈ ") + $"{b.HitPoints / Speed(b.def, size):0.##} h" +
           (kg == 0 ? "" : T("\nПереваривание материалов ≈ ", "\nMaterial digestion ≈ ") + $"{work * rate:0.##} h") +
           (parts.Any(x => x.Tenebrite) ? Tenebrite.Warning(p, parts.Sum(x => x.TenebriteWork) * ratio, GrossLoad(p) + .5f * kg) : "") +

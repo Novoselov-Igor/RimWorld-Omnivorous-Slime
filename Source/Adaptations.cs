@@ -218,7 +218,9 @@ public sealed partial class Processor
             }
             Add("Waste", waste);
         }
-        Add("Value", m.Price * m.Benefit);
+        var paid = m.Valuables;
+        Add("Value", paid.Regular);
+        Add("UniversalValue", paid.Universal);
         if (m.Name == TenebriteRules.Crystal)
         {
             // Keep each portion's original age and cap only the current sum.
@@ -247,6 +249,29 @@ public sealed partial class Processor
     }
     private float CrystalUnits(int now) => residues.Where(r => r.key == "Tenebrite").Sum(r => r.amount * Rules.Fade(now - r.birth));
 
+    internal PreciousValue CurrentValuables
+    {
+        get
+        {
+            int now = Find.TickManager.TicksGame;
+            PreciousValue total = default;
+            foreach (var r in residues)
+                if (r.key is "Value" or "UniversalValue")
+                    total += new PreciousValue(r.key == "Value" ? r.amount : 0,
+                        r.key == "UniversalValue" ? r.amount : 0).Scale(Rules.Fade(now - r.birth));
+            return total;
+        }
+    }
+
+    internal static string ValueLine(PreciousValue value, bool current = false)
+    {
+        if (value.Strength <= 0) return null;
+        static string Pct(float x) => x < .00005f ? "<0.01%" : $"+{x * 100:0.##}%";
+        return (current ? T("Сейчас", "Active") : T("Порция отдельно", "Portion alone")) +
+            T(" · влияние ", " · impact ") + Pct(value.Social) +
+            T(" · переговоры ", " · negotiation ") + Pct(value.Negotiation);
+    }
+
     private void UpdateStats(int delta)
     {
         int now = Find.TickManager.TicksGame;
@@ -274,9 +299,9 @@ public sealed partial class Processor
         Stat("MeleeDamageFactor", 1 + .1f * tenebrite, true);
         Stat("WorkSpeedGlobal", 1 + Math.Min(.25f, Read("WorkSpeedGlobal") + .1f * tenebrite), true);
         Stat("ResearchSpeed", 1 + Math.Min(.25f, Read("ResearchSpeed") + .15f * tenebrite), true);
-        float beauty = Math.Min(1, Read("Value") / 500f);
-        Stat("SocialImpact", 1 + .15f * beauty, true);
-        Stat("NegotiationAbility", 1 + .1f * beauty, true);
+        var value = new PreciousValue(Read("Value"), Read("UniversalValue"));
+        Stat("SocialImpact", 1 + value.Social, true);
+        Stat("NegotiationAbility", 1 + value.Negotiation, true);
         if (Rank("Fire") > 0 && pawn.genes.HasActiveGene(DefDatabase<GeneDef>.GetNamed("FireWeakness")))
             next.damageFactors = new() { new DamageFactor { damageDef = DamageDefOf.Flame, factor = 1 - .25f * Rank("Fire") } };
         stage = next;
@@ -289,6 +314,7 @@ public sealed partial class Processor
     }
     internal IEnumerable<string> Details()
     {
+        if (ValueLine(CurrentValuables, true) is { } line) yield return line;
         float dose = CrystalUnits(Find.TickManager.TicksGame);
         if (dose > 0) yield return T("Тенебрит", "Tenebrite") +
             $"   {dose:0.##} / {TenebriteRules.FullDose}   ·   {TenebriteRules.Strength(dose):P0}";
@@ -319,6 +345,7 @@ public sealed partial class Processor
             }
         }
         foreach (var m in stage?.statOffsets ?? new()) yield return $"{m.stat.LabelCap}   {m.value:+0.###;-0.###}";
-        foreach (var m in stage?.statFactors ?? new()) yield return $"{m.stat.LabelCap}   ×{m.value:0.###}";
+        foreach (var m in stage?.statFactors ?? new())
+            if (m.stat.defName is not ("SocialImpact" or "NegotiationAbility")) yield return $"{m.stat.LabelCap}   ×{m.value:0.###}";
     }
 }

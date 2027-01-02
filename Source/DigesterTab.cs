@@ -154,6 +154,8 @@ public sealed class DigesterTab : ITab
                 }
                 if (b.Item is { } item && Processor.HasPreview(item))
                     foreach (string line in Processor.PreviewAt(p, item, b.Condition, timing.DeviceNow)) rows.Add("    " + line);
+                if (Processor.ValueLine(b.M.Valuables.Scale(b.Count * b.Condition)) is { } valueLine)
+                    rows.Add("    " + valueLine);
                 if (b.M.Parts != null)
                 {
                     var current = b.Current;
