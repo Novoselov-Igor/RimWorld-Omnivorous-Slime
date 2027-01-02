@@ -9,6 +9,7 @@
     <Compile Include="../Source/GrowthReplacement.cs" Link="GrowthReplacement.cs"/>
     <Compile Include="../Source/CargoIndex.cs" Link="CargoIndex.cs"/>
     <Compile Include="../Source/BodyClaim.cs" Link="BodyClaim.cs"/>
+    <Compile Include="../Source/DeviceWork.cs" Link="DeviceWork.cs"/>
     <Compile Include="../Source/Rules.cs" Link="Rules.cs"/>
     <Compile Include="../Source/Struggle.cs" Link="Struggle.cs"/>
     <Compile Include="../Source/ShelterClock.cs" Link="ShelterClock.cs"/>

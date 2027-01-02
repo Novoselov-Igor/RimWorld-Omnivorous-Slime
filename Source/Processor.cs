@@ -192,11 +192,10 @@ public sealed partial class Processor : Hediff, IThingHolder
             // BOR updates only spawned humanlikes. Don't bank days of
             // undelivered exposure during a caravan trip or gravship flight.
             if (exposed && !onMap) break;
-            float duration = Math.Max(.000001f, Duration(b));
-            float used = Math.Min(hours, Math.Max(0, 1 - b.Progress) * duration);
-            b.Progress += used / duration;
-            hours -= used;
-            if (exposed) tenebriteHours += used;
+            var step = AdvanceWork(b, hours);
+            b.Progress = step.Progress;
+            hours -= step.Hours;
+            if (exposed) tenebriteHours += step.Hours;
             if (b.Progress < .999999f)
             {
                 DigestPartial(b);
@@ -205,7 +204,6 @@ public sealed partial class Processor : Hediff, IThingHolder
             if (b.MoreParts)
             {
                 DigestPartial(b);
-                Tool(b, true);
                 b.Progress = 0;
                 b.Phase++;
                 TraceLog.Item(pawn, b, "phase");
@@ -280,16 +278,8 @@ public sealed partial class Processor : Hediff, IThingHolder
     }
 
     internal float Duration(Batch b) => b.Current.Hours * b.WorkingShare *
-        Rules.Rate((GrossLoad(pawn) - b.M.Weight * .5f) / Capacity(pawn)) / Math.Max(.01f, pawn.BodySize) * Tool(b, false);
+        Rules.Rate((GrossLoad(pawn) - b.M.Weight * .5f) / Capacity(pawn)) / Math.Max(.01f, pawn.BodySize);
 
-    internal float RemainingHours(Batch b, float load, float capacity)
-    {
-        float work = b.Current.Hours * (1 - b.Progress) * Tool(b, false);
-        if (b.M.Parts != null)
-            for (int i = b.Phase + 1; i < b.M.Parts.Length; i++) work += b.M.Parts[i].Hours;
-        work = work * b.WorkingShare + (b.Count - 1) * b.M.Hours;
-        return work * Rules.Rate((load - b.Weight * .5f) / capacity) / Math.Max(.01f, pawn.BodySize);
-    }
     internal void Credit(float amount)
     {
         if (amount <= 0 || pawn.needs?.food is not { } food) return;
@@ -299,7 +289,6 @@ public sealed partial class Processor : Hediff, IThingHolder
     private void Complete(Batch b)
     {
         b.Progress = 0;
-        Tool(b, true);
         b.Phase = 0;
         var m = b.M;
         if (b.Item == null)

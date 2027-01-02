@@ -41,6 +41,20 @@ def analyze(paths):
                             warnings.append(f"{tag} incubation changed inside digester")
                     except (KeyError, ValueError):
                         warnings.append(f"{tag} incomplete heart event")
+                if "charge" in row:
+                    try:
+                        if not 0 <= float(row["charge"]) <= 75:
+                            warnings.append(f"{tag} device outside charge limits")
+                    except ValueError:
+                        warnings.append(f"{tag} invalid device charge")
+                if kind == "adaptation_decay":
+                    try:
+                        before = int(row["before"])
+                        after = 3 if before >= 6 else 1 if before >= 3 else 0
+                        if int(row["after"]) != after:
+                            warnings.append(f"{tag} invalid adaptation decay")
+                    except (ValueError, KeyError):
+                        warnings.append(f"{tag} incomplete adaptation decay")
                 if kind in {"symbiont_free", "symbiont_absorbed"}:
                     host = (key, row.get("t"), row.get("host"))
                     if host in hosts or not row.get("host"):

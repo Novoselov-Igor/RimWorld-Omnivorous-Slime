@@ -119,6 +119,7 @@ public sealed class DigesterTab : ITab
         if (s != null)
         {
             var next = s.Next;
+            var timing = new Processor.QueueTiming(s);
             float remainingLoad = (s?.Mass ?? 0) + held.gross;
             float wait = s.ShelterLeft / 2500f;
             float crystalHours = s.tenebriteHours;
@@ -152,14 +153,15 @@ public sealed class DigesterTab : ITab
                     continue;
                 }
                 if (b.Item is { } item && Processor.HasPreview(item))
-                    foreach (string line in Processor.Preview(p, item, b.Condition)) rows.Add("    " + line);
+                    foreach (string line in Processor.PreviewAt(p, item, b.Condition, timing.DeviceNow)) rows.Add("    " + line);
                 if (b.M.Parts != null)
                 {
                     var current = b.Current;
                     var material = DefDatabase<ThingDef>.GetNamedSilentFail(current.Name)?.label ?? current.Name;
                     rows.Add($"    {b.Phase + 1}/{b.M.Parts.Length}   ·   {material}   {b.Progress:P0}");
                 }
-                float hours = s.RemainingHours(b, remainingLoad, cap);
+                float hours = timing.RemainingHours(b, remainingLoad, cap);
+                if (!blocked && timing.Usage != null) rows.Add("    " + timing.Usage);
                 if (b.M.Tenebrite)
                     crystalHours += TenebriteRules.ActiveHours(b.RemainingTenebriteWork, remainingLoad - .5f * b.Weight, cap, p.BodySize);
                 if (!blocked && g != null && f != null) forecast.Batch(hours * hourly, b.RemainingYield, b.Count);

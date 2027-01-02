@@ -16,7 +16,8 @@ public sealed partial class Processor
 {
     private Dictionary<string, int> memory = new();
     private List<Residual> residues = new();
-    private int lost;
+    private int lost, deviceLost;
+    private const int Day = 60000, DeviceLife = 3 * Day;
     private string part;
     private float charge, initialCharge, dirt, repair;
     private HediffStage stage = new();
@@ -33,11 +34,19 @@ public sealed partial class Processor
         Scribe_Values.Look(ref initialCharge, "initialCharge");
         Scribe_Values.Look(ref dirt, "dirt");
         Scribe_Values.Look(ref lost, "lostTicks");
+        Scribe_Values.Look(ref deviceLost, "deviceLostTicks", -1);
         Scribe_Values.Look(ref repair, "repair");
         Scribe_Values.Look(ref burning, "burnTicks");
         Scribe_Values.Look(ref damageHeld, "damageHeld");
         Scribe_Values.Look(ref tenebriteHours, "tenebriteHours");
-        if (Scribe.mode == LoadSaveMode.PostLoadInit) { memory ??= new(); residues ??= new(); }
+        if (Scribe.mode == LoadSaveMode.PostLoadInit)
+        {
+            memory ??= new();
+            residues ??= new();
+            // Before 0.2.16 a single clock covered devices and adaptations.
+            if (deviceLost < 0) deviceLost = part == null ? 0 : Math.Clamp(lost, 0, DeviceLife);
+            lost = memory.Count == 0 ? 0 : Math.Max(0, lost) % Day;
+        }
     }
     private static string Device(Thing t) => t.def.defName switch
     {
@@ -83,12 +92,25 @@ public sealed partial class Processor
         "Plasma" => T("Плазма", "Plasma"),
         _ => key
     };
+    static string DeviceEffect(string key) => key switch
+    {
+        "Pulse" => T("Время для составных предметов ×0,75", "Mixed item time ×0.75"),
+        "Lance" => T("Вдвое снижает задержку от прочности", "Halves the extra time from hardness"),
+        "Blade" => T("Время для плотной органики и кожи ×0,6", "Dense organics and leather time ×0.6"),
+        "Plasma" => T("Время для металла ×0,6 без взрывчатки", "Metal time ×0.6 without explosives"),
+        "Hammer" => T("Время для камня ×0,6", "Stone time ×0.6"),
+        "Core" => T("Вдвое меньше грязи от неорганики", "Halves inorganic waste"),
+        _ => key
+    };
     internal static bool HasPreview(Thing t) => t is GeneSetHolderBase || t?.def != null &&
         (Device(t) != null || t.def.defName == Obsidia.Gel || Obsidia.Heart(t) != null);
 
     // Preview one physical item against the current state. Never create a
     // processor or spend samples/charge just because the cursor moved.
-    internal static IEnumerable<string> Preview(Pawn p, Thing t, float? condition = null)
+    internal static IEnumerable<string> Preview(Pawn p, Thing t, float? condition = null) =>
+        PreviewAt(p, t, condition, Get(p)?.CurrentDevice ?? default);
+
+    internal static IEnumerable<string> PreviewAt(Pawn p, Thing t, float? condition, DeviceState device)
     {
         if (t.def.defName == Obsidia.Gel || Obsidia.Heart(t) != null)
         {
@@ -103,11 +125,12 @@ public sealed partial class Processor
         var s = Get(p);
         if (Device(t) is { } d)
         {
-            float old = s?.part == d ? s.charge : 0;
+            float old = device.Part == d ? device.Charge : 0;
             float next = Rules.DeviceCharge(t.def.defName, condition ?? Wear.Available(t, default), old);
             yield return $"{Local(d)}   {old:0.#} → {next:0.#} kg";
-            if (s?.part != null && s.part != d)
-                yield return T("Будет потеряно", "Will lose") + $"   {Local(s.part)}   {s.charge:0.#} kg";
+            yield return DeviceEffect(d);
+            if (device.Part != null && device.Part != d)
+                yield return T("Будет потеряно", "Will lose") + $"   {Local(device.Part)}   {device.Charge:0.#} kg";
             yield break;
         }
         bool found = false;
@@ -138,40 +161,38 @@ public sealed partial class Processor
         }
         if (Device(t) is not { } device) return;
         charge = Rules.DeviceCharge(t.def.defName, condition, part == device ? charge : 0);
+        if (part != device) deviceLost = 0;
         part = device;
+        initialCharge = 0;
         TraceLog.Event("device", pawn, $"item={TraceLog.Id(t)} device={device} condition={condition:R} charge={charge:R}");
     }
     private void AdvanceMemory(int delta)
     {
         residues.RemoveAll(r => Find.TickManager.TicksGame - r.birth >= 60000);
         if (pawn.genes?.GetGene(OS_Assimilation) != null) return;
-        if (lost == 0) initialCharge = charge;
-        int previous = lost / 60000;
-        lost += delta;
-        charge = Math.Max(0, charge - initialCharge * delta / 180000f);
-        if (charge <= 0 || lost >= 180000) { part = null; charge = 0; }
-        for (int i = previous; i < lost / 60000; i++)
-            foreach (var k in memory.Keys.ToArray())
-                if ((memory[k] = Rules.Decay(memory[k])) == 0) memory.Remove(k);
-        if (lost >= 180000) lost = 0;
-    }
-    private float Tool(Batch b, bool use)
-    {
-        var current = b.Current;
-        if (part == null || !Benefits || (b.Item != null && Device(b.Item) != null) || current.Food || current.Special || b.Item?.TryGetComp<CompExplosive>() != null) return 1;
-        float factor = part switch
+        if (part != null)
         {
-            "Pulse" when b.M.Kind == "Mixed" || b.Item?.def.costList?.Count > 1 && Obsidia.Heart(b.Item) == null => .75f,
-            "Lance" when current.K > 1 => (1 + current.K) / (2 * current.K),
-            "Blade" when current.Kind is "Organic" or "Leathery" => .6f,
-            "Plasma" when current.Kind == "Metallic" && !Queue.Any(x => x.Danger) => .6f,
-            "Hammer" when current.Kind == "Stony" => .6f,
-            _ => 1
-        };
-        float weight = Math.Max(.000001f, current.Weight * b.WorkingShare);
-        float portion = Math.Min(charge, weight);
-        if (use && factor < 1 && (charge -= portion) <= 0) part = null;
-        return 1 - (1 - factor) * portion / weight;
+            if (deviceLost == 0 || initialCharge <= 0) initialCharge = charge;
+            int ticks = Math.Min(delta, DeviceLife - deviceLost);
+            deviceLost += ticks;
+            SpendDevice(deviceLost >= DeviceLife ? charge : initialCharge * ticks / DeviceLife);
+        }
+        // Never start the loss clock on a slime that hasn't learned anything.
+        if (memory.Count == 0) { lost = 0; return; }
+        lost += delta;
+        while (lost >= Day && memory.Count > 0)
+        {
+            lost -= Day;
+            foreach (var k in memory.Keys.ToArray())
+            {
+                int before = memory[k], after = Rules.Decay(before);
+                if (after > 0) memory[k] = after;
+                else memory.Remove(k);
+                TraceLog.Event("adaptation_decay", pawn, $"group={k} before={before} after={after}");
+            }
+            if (!memory.ContainsKey("Heal")) repair = 0;
+        }
+        if (memory.Count == 0) lost = 0;
     }
     private void Residue(Material m)
     {
@@ -193,7 +214,7 @@ public sealed partial class Processor
             {
                 float filter = Math.Min(charge, m.Weight);
                 waste *= 1 - .5f * filter / m.Weight;
-                if ((charge -= filter) <= 0) part = null;
+                SpendDevice(filter);
             }
             Add("Waste", waste);
         }
@@ -271,9 +292,32 @@ public sealed partial class Processor
         float dose = CrystalUnits(Find.TickManager.TicksGame);
         if (dose > 0) yield return T("Тенебрит", "Tenebrite") +
             $"   {dose:0.##} / {TenebriteRules.FullDose}   ·   {TenebriteRules.Strength(dose):P0}";
-        foreach (var item in memory) yield return $"{Local(item.Key)}   {item.Value}/6   ·   {Rank(item.Key)}/3";
-        if (part != null) yield return $"{Local(part)}   {charge:0.0} kg";
-        if (lost > 0 && !Study && (memory.Count > 0 || part != null)) yield return T("Распад через ", "Decay in ") + (72 - lost / 2500f).ToString("0.#") + T(" ч", " h");
+        foreach (var item in memory)
+            yield return $"{Local(item.Key)}   {item.Value}/6   ·   {Rules.Rank(item.Value)}/3";
+        if (part != null)
+        {
+            yield return $"{Local(part)}   {charge:0.###} kg";
+            yield return DeviceEffect(part);
+            if (part == "Plasma" && Queue.Any(x => x.Danger))
+                yield return T("Нагрев отключён из-за взрывчатки", "Heating paused by explosives");
+        }
+        if (memory.Count > 0 || part != null)
+        {
+            if (!Benefits) yield return T("Ассимиляция приостановлена", "Assimilation paused");
+            else if (!Study)
+            {
+                if (memory.Count > 0)
+                    yield return T("До потери ступени ≈ ", "Next rank loss in ≈ ") +
+                        ((Day - lost) / 2500f).ToString("0.##") + T(" ч", " h");
+                if (part != null)
+                {
+                    float left = DeviceLife - deviceLost;
+                    if (initialCharge > 0) left = Math.Min(left, DeviceLife * charge / initialCharge);
+                    yield return T("Деталь без работы растворится через ≈ ", "Idle device expires in ≈ ") +
+                        (left / 2500f).ToString("0.##") + T(" ч", " h");
+                }
+            }
+        }
         foreach (var m in stage?.statOffsets ?? new()) yield return $"{m.stat.LabelCap}   {m.value:+0.###;-0.###}";
         foreach (var m in stage?.statFactors ?? new()) yield return $"{m.stat.LabelCap}   ×{m.value:0.###}";
     }

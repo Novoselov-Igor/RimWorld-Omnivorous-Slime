@@ -479,6 +479,38 @@ Require(!Rules.Unique("Steel"), "ordinary resource");
 Console.WriteLine("OK: cargo identity and legacy queues, symbiont mass, protected implants");
 Require(Rules.AfterSample(0, true) == 1 && Rules.AfterSample(2, true) == 2, "Xenogerm is discovery only");
 Require(Rules.AfterSample(2, false) == 3 && Rules.AfterSample(6, false) == 6, "Genepack upgrade and cap");
+Equal(DeviceWork.Factor("Pulse", "Mixed", 1, true, false), .75f);
+Equal(DeviceWork.Factor("Lance", "Stony", 2, false, false), .75f);
+Equal(DeviceWork.Factor("Blade", "Leathery", 1, false, false), .6f);
+Equal(DeviceWork.Factor("Plasma", "Metallic", 1, false, true), 1);
+Equal(DeviceWork.Factor("Plasma", "Metallic", 1, false, false), .6f);
+Equal(DeviceWork.Factor("Hammer", "Metallic", 1, false, false), 1);
+Equal(DeviceWork.Factor("Hammer", "Stony", 1, false, false), .6f);
+var startWork = DeviceWork.Advance(0, 10, 10, .6f, 2, .6f);
+Equal(startWork.Progress, .1f);
+Equal(startWork.Spent, 1);
+var splitWork = DeviceWork.Advance(startWork.Progress, 10, 10, .6f, 1, 1.6f);
+Equal(splitWork.Progress, .3f);
+Equal(splitWork.Spent, 1);
+Equal(DeviceWork.Advance(0, 10, 10, .6f, 2, 20).Hours, 9.2f);
+Equal(DeviceWork.Advance(.75f, 10, 10, .6f, 5, 20).Spent, 2.5f);
+Equal(DeviceWork.Advance(.75f, 10, 10, .6f, 0, 20).Hours, 2.5f);
+Equal(DeviceWork.Advance(.5f, 10, 0, .6f, 5, 20).Hours, 5);
+var randomWork = new Random(1600);
+for (int i = 0; i < 10000; i++)
+{
+    float mass = .01f + randomWork.NextSingle() * 75, available = randomWork.NextSingle() * 75;
+    float done = randomWork.NextSingle(), duration = .05f + randomWork.NextSingle() * 48;
+    float factor = i % 2 == 0 ? .6f : .75f;
+    float kg = Math.Min(available, mass * (1 - done));
+    float expected = duration * (1 - done - (1 - factor) * kg / mass);
+    var one = DeviceWork.Advance(done, duration, mass, factor, available, expected * randomWork.NextSingle());
+    var two = DeviceWork.Advance(one.Progress, duration, mass, factor, available - one.Spent, float.PositiveInfinity);
+    Require(one.Spent <= available && one.Progress >= done && two.Progress == 1, "Device bounds");
+    Require(Math.Abs(one.Hours + two.Hours - expected) < .00002f, "Split work time");
+    Require(Math.Abs(one.Spent + two.Spent - kg) < .00002f, "Split charge conservation");
+}
+Console.WriteLine("OK: 10,000 device work splits, partial use, mixed items and plasma lockout");
 Equal(Rules.DeviceCharge("Gun_ChargeRifle", .5f, 0), 37.5f);
 Equal(Rules.DeviceCharge("SubcoreBasic", .5f, 20), 32.5f);
 Equal(Rules.DeviceCharge("SubcoreRegular", 1, 50), 75);
