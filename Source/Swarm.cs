@@ -11,6 +11,7 @@ internal static class Swarm
     internal static void Install(Harmony h)
     {
         Symbiont.Install(h);
+        Princess.Install();
         try
         {
             var gene = AccessTools.TypeByName("Biodivino.Gene_Enxame");

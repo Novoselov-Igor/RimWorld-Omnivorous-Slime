@@ -72,14 +72,14 @@ internal record struct Material(string Name, string Kind, float Weight, float Nu
     internal static Material For(Thing t, Pawn p)
     {
         var kg = Math.Max(0, t.GetStatValue(StatDefOf.Mass));
-        if (t is Corpse c) return new(t.def.defName, "Organic", kg, 6 * c.InnerPawn.BodySize, 0, 1, 1, 0);
+        if (t is Corpse c) return new(t.def.defName, "Organic", kg, BodyRewards.BaseYield(p, c), 0, 1, 1, 0);
         // The ingredients configure the future creature, not the contents of its heart.
         if (Obsidia.Heart(t) != null) return Obsidia.Core(t.def.defName, kg, Stack(t.def));
         if (Meal(t))
         {
             float n = Math.Max(0, FoodUtility.NutritionForEater(p, t));
             float penalty = t.def.ingestible.preferability <= FoodPreferability.RawBad ?
-                new[] { 1.5f, 1.35f, 1.2f, 1 }[Get(p)?.Rank("Digest") ?? 0] : 1;
+                Rules.PoorFoodPenalty(Get(p)?.Rank("Digest") ?? 0) : 1;
             return new(t.def.defName, "Food", Math.Max(.001f, kg), n, Math.Max(.012f, n * .12f) * penalty, 1, 1, 0);
         }
         var actual = t is MinifiedThing mini ? mini.InnerThing : t;

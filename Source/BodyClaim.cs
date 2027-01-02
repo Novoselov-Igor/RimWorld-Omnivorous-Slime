@@ -1,5 +1,22 @@
 namespace OmnivorousSlime;
 
+// Fresh bodies keep Big and Small's size-based yield. For spoiled
+// remains both tissue weight and size limit the available nutrition.
+internal enum Decay { Fresh, Rotting, Dry }
+internal readonly record struct Carcass(float Size, Decay State, float TissueKg)
+{
+    internal static float Tissue(float gross, float gear) =>
+        float.IsFinite(gross) && float.IsFinite(gear) ? Math.Max(0, gross - Math.Max(0, gear)) : 0;
+
+    internal float Yield(float remaining, bool freshMeat, int eater, int killer)
+    {
+        float fresh = Metabolism.BodyYield(Size, remaining, State == Decay.Fresh && freshMeat, eater, killer);
+        if (State == Decay.Fresh) return fresh;
+        float wood = TissueKg * Rules.OrganicPerKg * Math.Clamp(remaining, 0, 1);
+        return Math.Min(fresh, wood) * (State == Decay.Rotting ? .75f : .1f);
+    }
+}
+
 // Belongs to one corpse. This survives moving it between map, inventory and stomach.
 internal sealed class BodyClaim
 {
@@ -16,11 +33,14 @@ internal sealed class BodyClaim
         if (used > 0) Remaining *= before > 0 ? Math.Clamp(1 - used / before, 0, 1) : 0;
     }
 
-    internal float Consume(float size, bool freshMeat, int eater)
+    internal float Estimate(Carcass body, bool freshMeat, int eater) =>
+        Claimed ? 0 : body.Yield(Remaining, freshMeat, eater, Killer);
+
+    internal float Consume(Carcass body, bool freshMeat, int eater)
     {
-        if (Claimed) return 0;
+        float value = Estimate(body, freshMeat, eater);
         Claimed = true;
-        return Metabolism.BodyYield(size, Remaining, freshMeat, eater, Killer);
+        return value;
     }
 }
 

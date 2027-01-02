@@ -142,6 +142,7 @@ public sealed partial class Processor : Hediff, IThingHolder
         elapsed = 0;
         AdvanceMemory(ticks);
         Queue.RemoveAll(b => b.Item != null && !Contents.Contains(b.Item));
+        Princess.ReleaseReady(pawn);
         Bodies.CheckPassengers(this);
         if (!Active(pawn))
         {

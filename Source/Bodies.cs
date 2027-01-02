@@ -29,7 +29,14 @@ internal static partial class Bodies
     internal static bool BeforeCapture(Hediff __instance, Thing __0, ref bool __result)
     {
         var p = __instance.pawn;
-        if (!Active(p) || __0 is not Pawn victim || Symbiont.Fits(p, victim, 1.2f)) return true;
+        if (!Active(p)) return true;
+        if (Princess.Reason(p, __0) is { } reason)
+        {
+            TraceLog.Event("capture_blocked", p, $"target={TraceLog.Id(__0)} reason={reason}");
+            __result = false;
+            return false;
+        }
+        if (__0 is not Pawn victim || Symbiont.Fits(p, victim, 1.2f)) return true;
         TraceLog.Event("capture_blocked", p, $"target={TraceLog.Id(victim)} body={victim.BodySize:R} size={p.BodySize:R}");
         __result = false;
         return false;

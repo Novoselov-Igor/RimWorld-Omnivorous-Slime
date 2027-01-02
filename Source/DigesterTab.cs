@@ -115,6 +115,7 @@ public sealed class DigesterTab : ITab
             rows.Add($"• {t.LabelCap}   ·   {t.GetStatValue(StatDefOf.Mass):0.##} kg" + (status.Length > 0 ? $"   ·   {status}" : ""));
             if (!Bodies.Protected(p, t))
                 foreach (string line in BodyRewards.Forecast(p, t, s)) rows.Add("    " + line);
+            else if (Princess.Notice(p, t, true) is { } notice) rows.Add("    " + notice);
         }
         if (s != null)
         {

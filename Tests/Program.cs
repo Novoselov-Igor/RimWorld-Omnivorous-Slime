@@ -169,18 +169,38 @@ var own = new BodyClaim { Killer = 17, DigestedBy = 17 };
 Require(own.KilledInside(17) && !own.KilledInside(19), "only the killer gets live prey credit");
 own.Recapture();
 Require(!own.KilledInside(17) && !own.KilledInside(0), "re-swallowed corpse requires corpse feeding");
-Equal(own.Consume(1, true, 17), 12);
-Equal(own.Consume(1, true, 17), 0);
-Equal(new BodyClaim { Killer = 17 }.Consume(1, false, 17), 6);
-Equal(new BodyClaim { Killer = 19 }.Consume(1, true, 17), 6);
-Equal(new BodyClaim().Consume(1, true, 17), 6);
+var freshBody = new Carcass(1, Decay.Fresh, 60);
+Equal(own.Consume(freshBody, true, 17), 12);
+Equal(own.Consume(freshBody, true, 17), 0);
+Equal(new BodyClaim { Killer = 17 }.Consume(freshBody, false, 17), 6);
+Equal(new BodyClaim { Killer = 19 }.Consume(freshBody, true, 17), 6);
+Equal(new BodyClaim().Consume(freshBody, true, 17), 6);
 var feast = new BodyClaim { Killer = 17 };
 feast.Spend(48, 12);
 feast.Spend(36, 12);
-Equal(feast.Consume(1, true, 17), 6);
+Equal(feast.Consume(freshBody, true, 17), 6);
 var empty = new BodyClaim();
 empty.Spend(24, 24);
-Equal(empty.Consume(1, false, 17), 0);
+Equal(empty.Consume(freshBody, false, 17), 0);
+
+var rottenBody = new Carcass(1, Decay.Rotting, Carcass.Tissue(85, 25));
+var remains = new BodyClaim { Killer = 17 };
+Equal(remains.Estimate(rottenBody, true, 17), 4.5f);
+Equal(remains.Estimate(rottenBody, false, 17), Rules.Yield(60, 1, true) * .75f);
+Equal(remains.Estimate(rottenBody with { TissueKg = 200 }, true, 17), 4.5f);
+Equal(remains.Estimate(rottenBody with { TissueKg = 30 }, true, 17), 2.25f);
+Equal(remains.Estimate(rottenBody with { State = Decay.Dry }, true, 17), .6f);
+Equal(Carcass.Tissue(5, 6), 0);
+Equal(Carcass.Tissue(float.NaN, 0), 0);
+remains.Spend(40, 10);
+Equal(remains.Consume(rottenBody, true, 17), 3.375f);
+Equal(remains.Consume(rottenBody, false, 17), 0);
+Equal(remains.Estimate(freshBody, true, 17), 0);
+Equal(Rules.PoorFoodPenalty(0), 1.5f);
+Equal(Rules.PoorFoodPenalty(3), 1);
+Require(!Rules.PrincessReady(.9998f) && Rules.PrincessReady(.9999f) && Rules.PrincessReady(1),
+    "Divine Bio princess maturity threshold");
+Console.WriteLine("OK: corpse decay, equipment, Fresh Meat, Feast, single payout and swarm maturity");
 
 foreach (string mud in new[] { "BD_ParedeDeBarro", "BD_BarroBaixo", "BD_BarroBaixoDuro", "BD_BarroAlto" })
     Require(Rules.SwarmWall(mud), "Swarm mud cover and walls");
@@ -280,6 +300,14 @@ if (args.Length >= 2)
         var race = free.Elements("ThingDef").Single(d => (string)d.Element("defName") == (string)kind.Element("race"));
         Require(race.Descendants("li").Any(c => (string)c.Attribute("Class") == "Biodivino.CompProperties_SimbionteLivre"),
             "Free symbiont must carry its identity");
+        var princessPath = Path.Combine(args[1], "3853237872", "Enxame", "Defs", "Princesa.xml");
+        if (File.Exists(princessPath))
+        {
+            var princess = XDocument.Load(princessPath).Root.Elements("HediffDef")
+                .Single(d => (string)d.Element("defName") == "BD_PrincesaEnxame");
+            Require((string)princess.Element("hediffClass") == "Biodivino.Hediff_Princesa" &&
+                Rules.PrincessReady((float)princess.Element("maxSeverity")), "Divine Bio swarm princess definition");
+        }
         Console.WriteLine("OK: Divine Bio Voracious and free symbiont definitions");
     }
     var hearts = Directory.EnumerateFiles(Path.Combine(args[1], "2519492373", "1.7"), "*SlimeHearts*.xml",

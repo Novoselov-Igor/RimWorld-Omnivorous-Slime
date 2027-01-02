@@ -23,6 +23,9 @@ internal static class Rules
     internal static bool CanPay(float reserve, float price) =>
         float.IsFinite(price) && price >= 0 && float.IsFinite(reserve) && reserve >= price;
 
+    // Same threshold as Hediff_Princesa.Passo and MapComponent_Enxame.Orfa.
+    internal static bool PrincessReady(float severity) => severity >= .9999f;
+
     internal static bool SwarmWall(string name) =>
         name is "BD_ParedeDeBarro" or "BD_BarroBaixo" or "BD_BarroBaixoDuro" or "BD_BarroAlto";
     internal static float DissolveRate(bool mud, float size) => (mud ? 300 : 150) * Math.Max(.01f, size);
@@ -85,8 +88,10 @@ internal static class Rules
         (int)Math.Min(count, Math.Floor(((double)space + 0.00001) / unit));
     internal static float UnitMass(float kg, int stack) => kg < .1f ? Weight(kg, stack) : kg;
     internal static float Weight(float kg, int stack) => Math.Max(kg, 3f / Math.Max(stack, 1));
+    internal const float OrganicPerKg = .1f;
+    internal static float PoorFoodPenalty(int rank) => rank switch { 0 => 1.5f, 1 => 1.35f, 2 => 1.2f, _ => 1 };
     internal static float Yield(float kg, int stack, bool organic) =>
-        kg < .1f ? .03f / Math.Max(1, stack) : kg * (organic ? .1f : .01f);
+        kg < .1f ? .03f / Math.Max(1, stack) : kg * (organic ? OrganicPerKg : .01f);
     internal static float Rate(float load) => 1 + .5f * Math.Clamp(load, 0, 1.2f);
     internal static float Slow(float f) => Math.Clamp(f switch
     {

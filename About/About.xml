@@ -4,7 +4,7 @@
   <author>Novoselov-Igor</author>
   <packageId>NovoselovIgor.OmnivorousSlime</packageId>
   <supportedVersions><li>1.7</li></supportedVersions>
-  <modVersion>0.2.17</modVersion>
+  <modVersion>0.2.18</modVersion>
   <url>https://github.com/Novoselov-Igor/RimWorld-Omnivorous-Slime</url>
   <description>Adds the Omnivorous Slime and its Digester tab. Right-click items and structures to digest them. Replaces BS_SlimeGrowth on xenotype definitions that use it. Test build for RimWorld 1.7. Divine Bio, Altered Carbon and Beyond Our Reach are optional.</description>
   <modDependencies>

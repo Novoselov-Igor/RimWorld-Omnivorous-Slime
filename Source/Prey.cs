@@ -64,7 +64,8 @@ internal static partial class Bodies
     static bool Shelter(Hediff __instance, Pawn __3, ref bool __result)
     {
         var p = __instance.pawn;
-        if (!Active(p) || (Get(p)?.Paused != true && !Symbiont.Escaping(p, __3))) return true;
+        if (!Active(p) || (Get(p)?.Paused != true && !Symbiont.Escaping(p, __3) &&
+            Princess.Reason(p, __3) == null)) return true;
         __result = true; // Skip both sides of the attack loop for protected passengers.
         return false;
     }
@@ -96,7 +97,7 @@ internal static partial class Bodies
         foreach (var v in live)
         {
             if (p.Dead || !p.Spawned) break;
-            if (Inside(p)?.Contains(v) != true) continue;
+            if (Inside(p)?.Contains(v) != true || Princess.Reason(p, v) != null) continue;
             Symbiont.Resist(s, v, delta, work);
         }
     }
@@ -129,11 +130,14 @@ internal static partial class Bodies
     static DamageWorker.DamageResult DamageInside(Thing t, DamageInfo hit, Hediff holder)
     {
         if (Get(holder.pawn)?.Paused == true) return new DamageWorker.DamageResult();
-        if (t is Pawn v && Active(holder.pawn) && Symbiont.Escaping(holder.pawn, v))
+        if (Active(holder.pawn) && (Princess.Reason(holder.pawn, t) != null ||
+            t is Pawn v && Symbiont.Escaping(holder.pawn, v)))
             return new DamageWorker.DamageResult();
-        if (t is Corpse && Active(holder.pawn))
+        if (t is Corpse body && Active(holder.pawn))
         {
             if (t.HitPoints < 20) return new DamageWorker.DamageResult();
+            if (body.GetRotStage() == RotStage.Rotting)
+                hit.SetAmount(hit.Amount / Rules.PoorFoodPenalty(Get(holder.pawn)?.Rank("Digest") ?? 0));
             hit.SetAmount(Math.Min(hit.Amount, t.HitPoints - 1));
         }
         if (t is not Pawn || !Active(holder.pawn) || hit.Def == DamageDefOf.Crush)
@@ -164,6 +168,7 @@ internal static partial class Bodies
         var p = __instance.pawn;
         if (!Active(p)) return true;
         if (!p.Spawned || __0?.InnerPawn is not { } v || Get(p)?.Paused == true) return false;
+        if (Princess.Reason(p, __0) != null) return false;
         var s = Ensure(p);
         bool Stop(string reason)
         {

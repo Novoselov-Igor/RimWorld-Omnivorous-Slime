@@ -69,6 +69,7 @@ internal static partial class Bodies
     {
         if (!Active(p) || p.Downed || !p.Drafted || !FriendTarget(p, v) || Symbiont.Resource(p) == null)
             return T("Призовите слизь с симбионтом и выберите своего бойца", "Draft a slime with a symbiont and choose a friendly pawn");
+        if (Princess.Notice(p, v) is { } notice) return notice;
         if (Get(p) is { passengers.Count: > 0, Paused: false })
             return T("Сначала выпустите прежних пассажиров", "Release the previous passengers first");
         if (!p.health.capacities.CapableOf(DefDatabase<PawnCapacityDef>.GetNamed("Eating")))
@@ -124,7 +125,7 @@ internal static partial class Bodies
                     s.shelterUntil = Math.Min(s.shelterUntil, Find.TickManager.TicksGame);
                 if (!holder.Any(x => x is Pawn { Dead: false })) s.damageHeld = 0;
             }
-            else if ((reason == "resistance" || s.passengers.ContainsKey(v.thingIDNumber)) && !s.blockedLandings.Add(v.thingIDNumber))
+            else if ((reason is "resistance" or "princess_body" or "princess_host" or "princess_unknown" || s.passengers.ContainsKey(v.thingIDNumber)) && !s.blockedLandings.Add(v.thingIDNumber))
                 return false; // Keep retrying without flooding the log.
         }
         TraceLog.Event("release", p, $"target={TraceLog.Id(t)} occupant={TraceLog.Id(v)} live={t is Pawn} ok={ok} reason={reason}");
@@ -153,6 +154,7 @@ internal static partial class Bodies
         {
             var t = occupants.FirstOrDefault(x => PassengerPawn(x)?.thingIDNumber == id);
             if (t == null) { s.passengers.Remove(id); s.blockedLandings.Remove(id); continue; }
+            if (Princess.Reason(p, t) != null) continue;
             if (!s.Paused) { s.blockedLandings.Remove(id); continue; }
             var v = PassengerPawn(t);
             bool bound = s.passengers[id];

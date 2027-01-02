@@ -67,6 +67,19 @@ def analyze(paths):
                             warnings.append(f"{tag} invalid adaptation decay")
                     except (ValueError, KeyError):
                         warnings.append(f"{tag} incomplete adaptation decay")
+                if kind == "remains":
+                    try:
+                        size, tissue, remaining, value = (float(row[k]) for k in ("size", "tissue", "remaining", "bm"))
+                        rate = {"Rotting": .075, "Dry": .01}[row["state"]]
+                        expected = min(60 * size, tissue) * remaining * rate
+                        if (not all(math.isfinite(x) and x >= 0 for x in (size, tissue, remaining, value))
+                                or remaining > 1 or not math.isclose(value, expected, abs_tol=.00001, rel_tol=.000001)):
+                            warnings.append(f"{tag} incorrect remains yield")
+                    except (KeyError, ValueError):
+                        warnings.append(f"{tag} incomplete remains event")
+                if kind == "release" and row.get("reason") in {"princess_body", "princess_host"}:
+                    if row.get("live") != ("True" if row["reason"] == "princess_host" else "False"):
+                        warnings.append(f"{tag} inconsistent princess release")
                 if kind in {"symbiont_free", "symbiont_absorbed"}:
                     host = (key, row.get("t"), row.get("host"))
                     if host in hosts or not row.get("host"):

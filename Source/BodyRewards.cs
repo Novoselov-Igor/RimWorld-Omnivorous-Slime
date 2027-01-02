@@ -61,13 +61,41 @@ internal static class BodyRewards
         if (Claims.TryGetValue(body, out var claim)) claim.Recapture();
     }
 
+    static Carcass Inspect(Corpse body)
+    {
+        var prey = body.InnerPawn;
+        var state = body.GetRotStage() switch
+        {
+            RotStage.Rotting => Decay.Rotting,
+            RotStage.Dessicated => Decay.Dry,
+            _ => Decay.Fresh
+        };
+        // RimWorld Mass includes gear even for a corpse. Recalculate after
+        // recovery so the same gear cannot contribute here and as cargo.
+        float kg = state == Decay.Fresh ? 0 : Carcass.Tissue(
+            body.GetStatValue(StatDefOf.Mass, cacheStaleAfterTicks: -1), MassUtility.GearAndInventoryMass(prey));
+        return new Carcass(prey.BodySize, state, kg);
+    }
+
+    internal static float BaseYield(Pawn eater, Corpse body)
+    {
+        var meat = Inspect(body);
+        return Claims.TryGetValue(body, out var claim)
+            ? claim.Estimate(meat, meat.State == Decay.Fresh && claim.Killer == eater.thingIDNumber && Swarm.Fresh(eater), eater.thingIDNumber)
+            : meat.Yield(1, false, eater.thingIDNumber, 0);
+    }
+
     internal static float Consume(Pawn eater, Pawn prey, bool biomass)
     {
         if (prey?.Corpse is not { } body || Get(eater)?.Paused == true) return 0;
+        bool active = Active(eater);
+        if (active && Princess.Reason(eater, body) != null) return 0;
         var claim = For(body);
         if (claim.Claimed) return 0;
-        bool active = Active(eater);
-        float value = claim.Consume(prey.BodySize, Swarm.Fresh(eater), eater.thingIDNumber);
+        var meat = Inspect(body);
+        float value = claim.Consume(meat, meat.State == Decay.Fresh && Swarm.Fresh(eater), eater.thingIDNumber);
+        if (meat.State != Decay.Fresh)
+            TraceLog.Event("remains", eater, $"body={TraceLog.Id(body)} state={meat.State} size={meat.Size:R} tissue={meat.TissueKg:R} remaining={claim.Remaining:R} bm={value:R}");
         if (active)
         {
             // A broken third-party stat must not prevent BS from clearing the body.
@@ -120,6 +148,7 @@ internal static class BodyRewards
 
     internal static IEnumerable<string> Forecast(Pawn eater, Thing target, Processor s = null)
     {
+        if (Princess.Notice(eater, target, true) is { } notice) { yield return notice; yield break; }
         if (target is Pawn v && Bodies.FriendTarget(eater, v) && Symbiont.Resource(eater) != null)
         {
             yield return T("Под защитой симбионт останется у носителя", "A sheltered host keeps its symbiont");
@@ -128,6 +157,16 @@ internal static class BodyRewards
         if (Symbiont.Preview(eater, target, s, out bool escaping) is { } risk) yield return risk;
         if (escaping) yield break;
         if (Symbiont.HostForecast(eater, target) is { } host) yield return host;
+        if (target is Corpse body)
+        {
+            string label = body.GetRotStage() switch
+            {
+                RotStage.Rotting => T("Гниль · плохая органика", "Rotting · poor organic matter"),
+                RotStage.Dessicated => T("Высохшие останки", "Dry remains"),
+                _ => T("Свежее тело", "Fresh corpse")
+            };
+            yield return label + T(" · базовый выход ", " · base yield ") + $"{BaseYield(eater, body):0.####} BM";
+        }
         if (Preview(eater, target) is { } blood) yield return blood;
     }
 

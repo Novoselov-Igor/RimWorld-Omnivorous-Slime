@@ -215,6 +215,7 @@ internal static class Controls
     {
         if (!Active(p) || p.Downed || !p.Spawned || t == null || !t.Spawned || p.Map != t.Map ||
             !p.health.capacities.CapableOf(DefDatabase<PawnCapacityDef>.GetNamed("Eating"))) return T("Недоступно", "Unavailable");
+        if (Princess.Notice(p, t) is { } notice) return notice;
         if (t is MinifiedThing mini && (mini.InnerThing is not Building inner || !inner.def.destroyable ||
             inner.questTags?.Count > 0 || PipeTank.Occupied(inner) || (inner is IThingHolder owner && owner.GetDirectlyHeldThings()?.Count > 0) ||
             inner.AllComps?.OfType<IThingHolder>().Any(x => x.GetDirectlyHeldThings()?.Count > 0) == true))
@@ -239,6 +240,7 @@ internal static class Controls
     internal static void Order(Pawn p, Thing t)
     {
         TraceLog.Event("order", p, $"target={TraceLog.Id(t)}");
+        if (t is Pawn && Princess.Notice(p, t) is { } notice) { Reject(notice, p); return; }
         if (t is Pawn victim)
         {
             if (Bodies.FriendTarget(p, victim) && Symbiont.Resource(p) != null)
@@ -327,7 +329,7 @@ internal static class Controls
                 text += Hazards.Timer(t) + T("\nПоглощение не остановит отсчёт.", "\nSwallowing will not stop the fuse.");
         }
         if (m.Tenebrite) text += Tenebrite.Warning(p, n * m.TenebriteWork, GrossLoad(p) + .5f * n * m.Weight);
-        if (!m.Food) text += T("\nВремя на пустой желудок, ч ≈ ", "\nTime if empty, hours ≈ ") + (m.Hours * n * (1 + .25f * n * m.Weight / cap) / p.BodySize).ToString("0.##");
+        if (!m.Food && t is not Corpse) text += T("\nВремя на пустой желудок, ч ≈ ", "\nTime if empty, hours ≈ ") + (m.Hours * n * (1 + .25f * n * m.Weight / cap) / p.BodySize).ToString("0.##");
         if (Processor.HasPreview(t)) text += "\n" + string.Join("\n", Processor.Preview(p, t));
         if (unique)
             text += T("\nУникальный предмет и его данные будут уничтожены!", "\nThe unique item and its data will be destroyed!");
@@ -364,7 +366,7 @@ public sealed class SwallowProvider : FloatMenuOptionProvider
         string label = action + " · " + t.Label;
         if (reason != null) return new FloatMenuOption(label + " (" + reason + ")", null);
         var option = new FloatMenuOption(label, () => Controls.Order(p, t));
-        if (t is Corpse && BodyRewards.Preview(p, t) is { } blood) option.tooltip = new TipSignal(blood);
+        if (t is Corpse) option.tooltip = new TipSignal(string.Join("\n", BodyRewards.Forecast(p, t)));
         else if (Controls.ItemTip(p, t) is { Length: > 0 } tip) option.tooltip = new TipSignal(tip);
         return option;
     }
